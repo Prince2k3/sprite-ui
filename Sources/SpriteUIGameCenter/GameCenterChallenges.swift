@@ -43,6 +43,10 @@ public struct GameCenterChallengeAttempt: Hashable, Sendable, Identifiable {
 /// Native UI is presented by GameCenterServices. Never report both here and via activity finish for the same attempt.
 @MainActor @Observable
 public final class GameCenterChallenges {
+    /// Whether native challenge metadata is supported on this OS.
+    public static var isSupported: Bool {
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) { true } else { false }
+    }
     /// Loaded challenge definition snapshots.
     public var definitions: [GameCenterChallengeDefinition] { synchronizeIdentity(); return catalog }
     /// At most 256 retained attempt IDs; new IDs fail at capacity rather than silently losing retry protection.
@@ -171,7 +175,7 @@ public final class GameCenterChallenges {
     var load: @MainActor () async throws -> [GameCenterChallengeDefinition]
     var hasActive: @MainActor (String) async throws -> Bool
     static var native: Self {
-        if #available(iOS 26, macOS 26, *) {
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) {
             let cache = NativeChallengeCatalog()
             return .init(load: { try await cache.load() }, hasActive: { try await cache.hasActive($0) })
         }
@@ -179,7 +183,7 @@ public final class GameCenterChallenges {
     }
 }
 
-@available(iOS 26, macOS 26, *)
+@available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *)
 @MainActor private final class NativeChallengeCatalog {
     private var definitions: [String: GKChallengeDefinition] = [:]
     func load() async throws -> [GameCenterChallengeDefinition] {

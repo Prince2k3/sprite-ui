@@ -60,7 +60,7 @@ public struct GameCenterServicesView: View {
                 Button("Activities") { services.present(.activities) }
                     .disabled(!services.isPreview && !GameCenterActivities.isSupported)
                 Button("Challenges") { services.present(.challenges) }
-                    .disabled(!services.isPreview && !GameCenterActivities.isSupported)
+                    .disabled(!services.isPreview && !GameCenterChallenges.isSupported)
                 Button("Setup help") { services.present(.setup) }
             }.buttonStyle(.bordered)
             if let error = services.lastError { Text(error.localizedDescription).font(.caption).foregroundStyle(.red) }
@@ -102,7 +102,10 @@ private struct GameCenterServicesSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         Text("Game Center setup").font(.title2.bold())
-                        Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "Missing")").textSelection(.enabled)
+                        Text("Bundle ID: \(Bundle.main.bundleIdentifier ?? "Missing")")
+                            #if !os(tvOS) && !os(watchOS)
+                            .textSelection(.enabled)
+                            #endif
                         Text("1. Enable Game Center in your app target’s Signing & Capabilities, using your development team.")
                         Text("2. Configure the matching app and Game Center app version in App Store Connect. Enable compatible versions for multiplayer.")
                         Text("3. Create achievement and leaderboard identifiers there, or test their GameKit configuration in Xcode.")
@@ -126,26 +129,41 @@ private struct GameCenterServicesSheet: View {
     }
 }
 
+#if !os(watchOS)
 @MainActor
-private func triggerDashboard(_ destination: GameCenterDestination, finished: @escaping @MainActor () -> Void) {
+private func triggerDashboard(_ destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
     let completion = { @Sendable in DispatchQueue.main.async { finished() } }
     switch destination {
     case .activityDefinition(let id):
-        if #available(iOS 26, macOS 26, *) { GKAccessPoint.shared.trigger(gameActivityDefinitionID: id, handler: completion) }
-        else { finished() }
+        #if os(tvOS) || os(visionOS)
+        failed()
+        #else
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) { GKAccessPoint.shared.trigger(gameActivityDefinitionID: id, handler: completion) }
+        else { failed() }
+        #endif
     case .challengeDefinition(let id):
-        if #available(iOS 26, macOS 26, *) { GKAccessPoint.shared.trigger(challengeDefinitionID: id, handler: completion) }
-        else { finished() }
+        #if os(tvOS) || os(visionOS)
+        failed()
+        #else
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) { GKAccessPoint.shared.trigger(challengeDefinitionID: id, handler: completion) }
+        else { failed() }
+        #endif
     case .challengeOverview:
-        if #available(iOS 26, macOS 26, *) { GKAccessPoint.shared.triggerForChallenges(handler: completion) }
-        else { finished() }
+        #if os(tvOS) || os(visionOS)
+        failed()
+        #else
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) { GKAccessPoint.shared.triggerForChallenges(handler: completion) }
+        else { failed() }
+        #endif
     case .achievements: GKAccessPoint.shared.trigger(state: .achievements, handler: completion)
     case .leaderboard(let id): GKAccessPoint.shared.trigger(leaderboardID: id, playerScope: .global, timeScope: .allTime, handler: completion)
     default: GKAccessPoint.shared.trigger(state: .leaderboards, handler: completion)
     }
 }
 
-#if os(iOS)
+#endif
+
+#if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 @MainActor
 private struct GameCenterDashboardPresentation: UIViewControllerRepresentable {
@@ -171,7 +189,7 @@ private struct GameCenterDashboardPresentation: UIViewControllerRepresentable {
             guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
                   !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
             GKAccessPoint.shared.parentWindow = window
-            triggerDashboard(destination, finished: finished)
+            triggerDashboard(destination, finished: finished, failed: failed)
         }
     }
 }
@@ -202,8 +220,18 @@ private struct GameCenterDashboardPresentation: NSViewControllerRepresentable {
             guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
                   !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
             GKAccessPoint.shared.parentWindow = window
-            triggerDashboard(destination, finished: finished)
+            triggerDashboard(destination, finished: finished, failed: failed)
         }
+    }
+}
+#else
+@MainActor
+private struct GameCenterDashboardPresentation: View {
+    let destination: GameCenterDestination
+    let finished: @MainActor () -> Void
+    let failed: @MainActor () -> Void
+    var body: some View {
+        Text("Game Center dashboard is unavailable on watchOS.").onAppear { failed() }
     }
 }
 #endif

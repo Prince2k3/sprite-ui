@@ -19,7 +19,8 @@ public struct CloudSaveVersion: Identifiable, Equatable, Sendable {
     public let modifiedAt: Date
 }
 
-/// Explicit GameSave access, available on iOS/macOS 26+, with no sign-in or cloud work on construction.
+/// Explicit GameSave access on supported OS 26+ platforms, with no sign-in or cloud work on construction.
+/// Unavailable on tvOS and watchOS; check `isSupported` before opening.
 /// Local `PlayerProfileStore` works on the package's older supported systems independently.
 /// Close and reopen at a deliberate gameplay boundary to resume synchronization.
 @MainActor @Observable
@@ -32,8 +33,8 @@ public final class CloudSaveDirectory {
     public private(set) var conflicts: [CloudSaveVersion] = []
     /// Whether the native GameSave adapter is available on this OS.
     public static var isSupported: Bool {
-        #if canImport(GameSave)
-        if #available(iOS 26, macOS 26, *) { return true }
+        #if canImport(GameSave) && !os(tvOS) && !os(watchOS)
+        if #available(iOS 26, macCatalyst 26, macOS 26, visionOS 26, *) { return true }
         #endif
         return false
     }

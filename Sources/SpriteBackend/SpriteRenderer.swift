@@ -252,7 +252,22 @@ public final class SpriteRenderer: SKScene {
         return body()
     }
 
-    public override func update(_ currentTime: TimeInterval) {
+    #if os(watchOS)
+    // watchOS SKNode inherits NSObject, so its callbacks lack the main-actor
+    // annotations inherited from UIResponder/NSResponder on other platforms.
+    // SpriteKit delivers scene callbacks on the main thread; keep this bridge
+    // synchronous so the ECS finishes each phase before SpriteKit continues.
+    // The local reference bridges the non-Sendable native superclass only for
+    // the duration of assumeIsolated's runtime-checked main-actor access.
+    public nonisolated override func update(_ currentTime: TimeInterval) {
+        nonisolated(unsafe) let renderer = self
+        MainActor.assumeIsolated { renderer.updateFrame(currentTime) }
+    }
+    #else
+    public override func update(_ currentTime: TimeInterval) { updateFrame(currentTime) }
+    #endif
+
+    private func updateFrame(_ currentTime: TimeInterval) {
         let profileStart = world.profiler.isRecording ? DispatchTime.now().uptimeNanoseconds : nil
         // A native driver may abandon a frame before didFinishUpdate (and
         // headless callers may supply only update). Explicitly retire our own
@@ -304,7 +319,16 @@ public final class SpriteRenderer: SKScene {
     }
 
     /// Evaluates final constraints and cameras after actions, physics and presentation systems.
-    public override func didFinishUpdate() {
+    #if os(watchOS)
+    public nonisolated override func didFinishUpdate() {
+        nonisolated(unsafe) let renderer = self
+        MainActor.assumeIsolated { renderer.finishFrame() }
+    }
+    #else
+    public override func didFinishUpdate() { finishFrame() }
+    #endif
+
+    private func finishFrame() {
         let profileToken = profileFrame
         let profileStart = profileToken.map { _ in DispatchTime.now().uptimeNanoseconds }
         profileFrame = nil; profileUpdateFinishedClock = nil
@@ -416,7 +440,16 @@ public final class SpriteRenderer: SKScene {
 
     /// Copies each dynamic body's position, rotation and velocity back into its entity,
     /// then publishes the contacts the step reported.
-    public override func didSimulatePhysics() {
+    #if os(watchOS)
+    public nonisolated override func didSimulatePhysics() {
+        nonisolated(unsafe) let renderer = self
+        MainActor.assumeIsolated { renderer.finishPhysics() }
+    }
+    #else
+    public override func didSimulatePhysics() { finishPhysics() }
+    #endif
+
+    private func finishPhysics() {
         if let token = profileFrame, let start = profileUpdateFinishedClock, currentFrame != nil, !viewportPhysicsSuspended {
             let end = DispatchTime.now().uptimeNanoseconds
             world.profiler.recordSpriteKitInterval(token, duration: Double(end >= start ? end - start : 0) / 1_000_000_000)

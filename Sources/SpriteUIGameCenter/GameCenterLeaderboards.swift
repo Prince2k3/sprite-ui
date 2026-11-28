@@ -217,14 +217,14 @@ struct GameCenterLeaderboardsBackend {
     }
 
     private static func checkPlayer(_ player: NetworkPeer) throws {
-        guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == player.id.rawValue else {
+        guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.spriteUIPlayerID == player.id.rawValue else {
             throw GameCenterServiceError.accountChanged
         }
     }
 
     private static func snapshot(_ value: GKLeaderboard.Entry) -> GameCenterLeaderboardEntry {
         GameCenterLeaderboardEntry(rank: value.rank, score: value.score, formattedScore: value.formattedScore,
-            player: NetworkPeer(id: .init(rawValue: value.player.gamePlayerID), displayName: value.player.displayName),
+            player: NetworkPeer(id: .init(rawValue: value.player.spriteUIPlayerID), displayName: value.player.displayName),
             context: UInt64(bitPattern: Int64(value.context)), date: value.date)
     }
 }

@@ -4,13 +4,16 @@ import Foundation
 
 extension GameCenterActivitiesDriver {
     static var native: Self {
-        if #available(iOS 26, macOS 26, *) { return NativeActivitiesAdapter().driver }
+        #if !os(watchOS)
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *) { return NativeActivitiesAdapter().driver }
+        #endif
         return Self(isSupported: false, load: { throw GameCenterServiceError.unavailable }, make: { _, _, _ in throw GameCenterServiceError.unavailable },
             listen: { _ in throw GameCenterServiceError.unavailable }, hasPending: { false }, validatesPartyCode: { _ in false })
     }
 }
 
-@available(iOS 26, macOS 26, *)
+#if !os(watchOS)
+@available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *)
 @MainActor private final class NativeActivitiesAdapter {
     private var definitions: [String: GKGameActivityDefinition] = [:]
     var driver: GameCenterActivitiesDriver {
@@ -38,7 +41,7 @@ extension GameCenterActivitiesDriver {
     }
 }
 
-@available(iOS 26, macOS 26, *)
+@available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *)
 @MainActor private final class NativeActivityHandle: GameCenterActivityHandle {
     private let native: GKGameActivity
     private let playerID: String
@@ -109,7 +112,7 @@ extension GameCenterActivitiesDriver {
     }
 }
 
-@available(iOS 26, macOS 26, *)
+@available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, watchOS 26, *)
 @MainActor private final class NativeActivityListener: NSObject, @preconcurrency GKLocalPlayerListener {
     let receiver: @MainActor (String, any GameCenterActivityHandle) -> Bool
     init(receiver: @escaping @MainActor (String, any GameCenterActivityHandle) -> Bool) { self.receiver = receiver }
@@ -119,3 +122,5 @@ extension GameCenterActivitiesDriver {
         return receiver(player.gamePlayerID, NativeActivityHandle(activity, playerID: player.gamePlayerID))
     }
 }
+
+#endif

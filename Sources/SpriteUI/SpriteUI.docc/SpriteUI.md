@@ -34,6 +34,7 @@ parts use SpriteUI. Apple's original assets retain their own license.
 ### Learn SpriteUI
 
 - <doc:getting-started>
+- <doc:apple-platforms>
 - <doc:spriteui-tutorials>
 - <doc:entity-and-scene-lifecycle>
 - <doc:systems-and-input>

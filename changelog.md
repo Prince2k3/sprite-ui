@@ -2,12 +2,20 @@
 title: SpriteUI Changelog
 tags: [spriteui, releases]
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-28
 status: active
 type: permanent
 ---
 
 # Changelog
+
+## Unreleased
+
+- Add iPadOS, Mac Catalyst, tvOS, visionOS, and watchOS deployment support alongside
+  iOS and macOS, with explicit limits for unavailable native features.
+- Present watchOS games through SwiftUI's native SpriteView frame loop.
+- Add a shared platform smoke app, seven-destination consumer build checks, and
+  a platform guide. These compile checks do not establish live Apple-service coverage.
 
 ## 0.5.0 — 2026-11-25
 

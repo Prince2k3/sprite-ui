@@ -157,7 +157,7 @@ struct GameCenterAchievementsBackend {
                                              lastReportedDate: $0.lastReportedDate)
             }
         }, report: { identifier, progress, banner, player in
-            guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.gamePlayerID == player.id.rawValue else {
+            guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.spriteUIPlayerID == player.id.rawValue else {
                 throw GameCenterServiceError.accountChanged
             }
             let value = GKAchievement(identifier: identifier)

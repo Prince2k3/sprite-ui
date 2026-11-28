@@ -1,21 +1,21 @@
 import Foundation
-#if canImport(GameSave)
+#if canImport(GameSave) && !os(tvOS) && !os(watchOS)
 @preconcurrency import GameSave
 #endif
 
 extension CloudSaveDriver {
     static var native: Self {
         Self(open: { container in
-            #if canImport(GameSave)
-            if #available(iOS 26, macOS 26, *) { return NativeCloudSaveHandle(container: container) }
+            #if canImport(GameSave) && !os(tvOS) && !os(watchOS)
+            if #available(iOS 26, macCatalyst 26, macOS 26, visionOS 26, *) { return NativeCloudSaveHandle(container: container) }
             #endif
             throw ProfileSaveError.cloudUnavailable
         })
     }
 }
 
-#if canImport(GameSave)
-@available(iOS 26, macOS 26, *)
+#if canImport(GameSave) && !os(tvOS) && !os(watchOS)
+@available(iOS 26, macCatalyst 26, macOS 26, visionOS 26, *)
 @MainActor private final class NativeCloudSaveHandle: CloudSaveHandle {
     private let directory: GameSaveSyncedDirectory
     private var versions: [UUID: GameSaveSyncedDirectory.Version] = [:]

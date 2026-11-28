@@ -1,3 +1,4 @@
+#if !os(watchOS)
 @_spi(Backend) import ECSCore
 import Foundation
 import GameController
@@ -258,3 +259,16 @@ final class GameControllerInput {
             }
     }
 }
+
+#else
+@MainActor
+final class GameControllerInput {
+    let feedback: NativeControllerFeedback
+    init(router: GameInputRouter, feedback: NativeControllerFeedback = NativeControllerFeedback()) {
+        self.feedback = feedback
+    }
+    func start(refresh: @escaping @MainActor () -> Void) { refresh() }
+    func stop() {}
+    func suspend() {}
+}
+#endif

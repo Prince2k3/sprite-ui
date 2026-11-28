@@ -1,0 +1,44 @@
+name: Apple platforms
+
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+  pull_request:
+    paths: ['Sources/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, ipados, catalyst, macos, tvos, visionos, watchos]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify tools
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+      - name: Check build-evidence validation
+        run: python3 -B -m unittest discover -s Tools/tests -p test_platform_support.py
+      - name: Build platform consumer
+        run: python3 Tools/check-platform-support.py --platform "${{ matrix.platform }}"
+      - name: Preserve build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-${{ matrix.platform }}
+          path: |
+            .build/platform-validation/report.json
+            .build/platform-validation/${{ matrix.platform }}/build.log
+          if-no-files-found: ignore

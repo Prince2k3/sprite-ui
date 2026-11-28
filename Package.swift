@@ -3,7 +3,14 @@ import PackageDescription
 
 let package = Package(
     name: "SpriteUI",
-    platforms: [.iOS(.v18), .macOS(.v15)],
+    platforms: [
+        .iOS(.v18), // Includes iPadOS.
+        .macCatalyst(.v18),
+        .macOS(.v15),
+        .tvOS(.v18),
+        .visionOS(.v2),
+        .watchOS(.v11),
+    ],
     products: [
         // Umbrella product: `import SpriteUI` gives you everything.
         .library(name: "SpriteUI", targets: ["SpriteUI"]),

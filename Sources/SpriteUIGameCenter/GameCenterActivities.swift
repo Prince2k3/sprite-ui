@@ -18,7 +18,13 @@ public final class GameCenterActivities {
     /// Whether this instance has registered its activity listener.
     public private(set) var isListening = false
     /// Whether native activities are supported on this OS. Previews work on the package baseline.
-    public static var isSupported: Bool { if #available(iOS 26, macOS 26, *) { true } else { false } }
+    public static var isSupported: Bool {
+        #if os(watchOS)
+        false
+        #else
+        if #available(iOS 26, macCatalyst 26, macOS 26, tvOS 26, visionOS 26, *) { true } else { false }
+        #endif
+    }
     @ObservationIgnored private let context: GameCenterServiceContext
     @ObservationIgnored private let driver: GameCenterActivitiesDriver
     @ObservationIgnored private let usesPreview: Bool

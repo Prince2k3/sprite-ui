@@ -1,3 +1,4 @@
+#if !os(watchOS)
 import CoreHaptics
 import ECSCore
 import Foundation
@@ -100,3 +101,15 @@ private final class CoreHapticsControllerPlayback: ControllerFeedbackPlayback {
         engine.stop(completionHandler: nil)
     }
 }
+
+#else
+import ECSCore
+
+/// watchOS has no GameController framework or controller haptics engine.
+@MainActor
+final class NativeControllerFeedback: InputFeedbackProvider {
+    func play(_ feedback: ControllerFeedback, on device: InputDevice) -> InputFeedbackResult { .unsupported }
+    func stop(for device: InputDevice) {}
+    func setActive(_ active: Bool) {}
+}
+#endif

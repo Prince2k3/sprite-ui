@@ -7,7 +7,10 @@ systems, and present your game with `GameView`.
 
 ## Installation
 
-Deployment targets start at iOS 18 and macOS 15; newer platform features are availability-gated.
+Supports iOS 18, iPadOS 18, Mac Catalyst 18, macOS 15, tvOS 18, visionOS 2,
+and watchOS 11. Platform-specific features are availability-gated. This expanded
+support is on `main` and will be included in the next release; 0.5.0 is unchanged.
+See the [platform guide](https://prince2k3.github.io/sprite-ui/documentation/spriteui/apple-platforms).
 
 Add `https://github.com/Prince2k3/sprite-ui.git` in Xcode's **File → Add Package
 Dependencies** and select **Exact Version: 0.5.0** once the release tag is published.

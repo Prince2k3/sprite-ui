@@ -23,7 +23,7 @@ public enum ProfileSaveError: Error, Equatable, Sendable, LocalizedError {
         case .unavailableBackup: "No previous committed save is available."
         case .directoryClosed: "The cloud directory is closed or its account changed. Open it again."
         case .readOnly: "A conflicting save can be inspected but cannot be changed."
-        case .cloudUnavailable: "GameSave requires iOS 26 or macOS 26. Local profiles remain available."
+        case .cloudUnavailable: "GameSave requires iOS, iPadOS, Mac Catalyst, macOS, or visionOS 26 or later. Local profiles remain available."
         case .operationInProgress: "Wait for the current cloud operation to finish."
         case .unknownConflict: "This conflict choice is no longer available. Refresh the choices."
         case .cloudFailure(let message): message

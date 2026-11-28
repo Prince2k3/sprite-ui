@@ -2,9 +2,12 @@
 
 Start with a player on an empty screen. Once it appears, give it a color controlled by SwiftUI, then make it move over time. These three steps show where scene setup, app state, and game rules belong.
 
+For deployment targets and device-specific controls, see <doc:apple-platforms>.
+The basic scene below works on every supported platform.
+
 ## Put a player on screen
 
-Build with Xcode 27.2, the tested toolchain, or a compatible newer version. The source requires its build SDK even though your app can deploy to iOS 18 or macOS 15 and later. SpriteUI uses Swift 6.
+Build with Xcode 27.2, the tested toolchain, or a compatible newer version. The source requires its build SDK; deployment minimums for each platform are listed in <doc:apple-platforms>. SpriteUI uses Swift 6.
 
 In Xcode, choose **File > Add Package Dependencies**, enter `https://github.com/Prince2k3/sprite-ui.git`, and select **Exact Version: 0.5.0**. Add the **SpriteUI** library to your app target. If you already have a local checkout, choose **Add Local** instead and select the folder containing `Package.swift`.
 

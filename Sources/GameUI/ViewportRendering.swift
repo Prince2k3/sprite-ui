@@ -1,3 +1,4 @@
+#if !os(watchOS)
 @_spi(Backend) import SpriteBackend
 import MetalKit
 import SpriteKit
@@ -477,3 +478,5 @@ extension ViewportRendering: MTKViewDelegate {
         Task { @MainActor [weak self] in self?.synchronizeGeometry() }
     }
 }
+
+#endif

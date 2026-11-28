@@ -60,7 +60,7 @@ final class GameCenterServiceContext {
         case .live:
             let native = GKLocalPlayer.local
             guard native.isAuthenticated else { throw GameCenterServiceError.notAuthenticated }
-            player = NetworkPeer(id: .init(rawValue: native.gamePlayerID), displayName: native.displayName)
+            player = NetworkPeer(id: .init(rawValue: native.spriteUIPlayerID), displayName: native.displayName)
         }
         try validateGameCenterIdentifier(player.id.rawValue)
         return Operation(player: player, generation: generation)
@@ -87,4 +87,17 @@ func gameCenterServiceFailure(_ error: any Error) -> GameCenterServiceError {
     if let error = error as? GameCenterServiceError { return error }
     if error is CancellationError { return .cancelled }
     return .gameCenter(error.localizedDescription)
+}
+
+// watchOS exposes playerID rather than scoped gamePlayerID. Swift's GameKit
+// overlay still exposes the local player as GKLocalPlayer.local on watchOS.
+// Never synthesize an account identifier or substitute a display name.
+extension GKPlayer {
+    var spriteUIPlayerID: String {
+        #if os(watchOS)
+        playerID
+        #else
+        gamePlayerID
+        #endif
+    }
 }

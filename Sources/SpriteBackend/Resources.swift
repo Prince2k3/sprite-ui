@@ -4,7 +4,7 @@ import ImageIO
 import SpriteKit
 #if canImport(UIKit)
 import UIKit
-#else
+#elseif canImport(AppKit)
 import AppKit
 #endif
 
@@ -190,7 +190,12 @@ public final class ResourceLibrary {
         if let url = Self.imageURL(name, in: bundle) { return try await texture(contentsOf: url) }
         return try await textures.value(for: "asset:\(bundle.bundleURL.absoluteString):\(name)") {
             #if canImport(UIKit)
-            guard let image = UIImage(named: name, in: bundle, compatibleWith: nil), let cg = image.cgImage else {
+            #if os(watchOS)
+            let image = UIImage(named: name, in: bundle, with: nil)
+            #else
+            let image = UIImage(named: name, in: bundle, compatibleWith: nil)
+            #endif
+            guard let image, let cg = image.cgImage else {
                 throw ResourceLoadingError.notFound(name)
             }
             #else

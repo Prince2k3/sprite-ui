@@ -1,4 +1,6 @@
+#if canImport(CoreImage)
 import CoreImage
+#endif
 import ECSCore
 import Foundation
 import SpriteKit
@@ -9,12 +11,16 @@ import Synchronization
 /// do not expand collision or hit-test shapes.
 public enum PostProcessEffect: Hashable, Codable, Sendable {
     /// Gaussian blur. Radius is clamped to 0...128; nonfinite values use zero.
+    @available(watchOS, unavailable, message: "Core Image post-processing is not available on watchOS.")
     case blur(radius: Float)
     /// Glow around bright pixels. Radius is clamped to 0...128, intensity to 0...2.
+    @available(watchOS, unavailable, message: "Core Image post-processing is not available on watchOS.")
     case bloom(radius: Float, intensity: Float = 1)
     /// Saturation 0...2, brightness -1...1, contrast 0...4. Nonfinite values use defaults.
+    @available(watchOS, unavailable, message: "Core Image post-processing is not available on watchOS.")
     case colorAdjustment(saturation: Float = 1, brightness: Float = 0, contrast: Float = 1)
 
+    #if canImport(CoreImage)
     private func limited(_ value: Float, _ range: ClosedRange<Float>, fallback: Float = 0) -> Float {
         value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : fallback
     }
@@ -48,6 +54,18 @@ public enum PostProcessEffect: Hashable, Codable, Sendable {
         default: return nil
         }
     }
+    #else
+    // Do not let snapshots instantiate effects that the native renderer cannot apply.
+    public init(from decoder: any Decoder) throws {
+        throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+            debugDescription: "Core Image post-processing is not available on this platform."))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath,
+            debugDescription: "Core Image post-processing is not available on this platform."))
+    }
+    #endif
 }
 
 /// Composites an entity's sprites and descendants as one visual layer. Nested
@@ -63,6 +81,7 @@ public enum PostProcessEffect: Hashable, Codable, Sendable {
 /// No framebuffer caching is used, so animated content and edited filters stay live.
 /// Opacity/blending are applied to the flattened image. A disabled component bypasses
 /// all group settings; entity activation still controls simulation and input.
+/// On watchOS, groups support opacity and blending; post-processing effects are unavailable.
 ///
 /// ```swift
 /// let scenery = Entity(components: RenderGroupComponent(effects: [.bloom(radius: 12)]))
@@ -85,6 +104,7 @@ public struct RenderGroupComponent: Component, Hashable, Codable, Sendable {
 
 /// A single-input filter chain. Configuration is immutable after attachment.
 /// Input is supplied by SpriteKit; each evaluation owns its temporary filters.
+#if canImport(CoreImage)
 final class RenderGroupFilter: CIFilter, @unchecked Sendable {
     let effects: [PostProcessEffect]
     private let input = Mutex<CIImage?>(nil)
@@ -120,6 +140,7 @@ final class RenderGroupFilter: CIFilter, @unchecked Sendable {
         return image
     }
 }
+#endif
 
 extension SpriteRenderer {
     static let groupOpacityKey = "renderGroup.opacity"
@@ -128,7 +149,11 @@ extension SpriteRenderer {
             guard let node = node as? SKEffectNode else { return }
             guard let value = new else {
                 animator.cancel(groupOpacityKey, on: node)
-                node.shouldEnableEffects = false; node.filter = nil; node.alpha = 1; node.blendMode = .alpha
+                node.shouldEnableEffects = false
+                #if canImport(CoreImage)
+                node.filter = nil
+                #endif
+                node.alpha = 1; node.blendMode = .alpha
                 animator.renderer.needsLightingRefresh = true
                 return
             }
@@ -136,9 +161,11 @@ extension SpriteRenderer {
             node.shouldEnableEffects = value.isEnabled
             node.shouldRasterize = false; node.shouldCenterFilter = false
             node.blendMode = value.isEnabled ? value.blendMode.native : .alpha
+            #if canImport(CoreImage)
             if old?.effects != value.effects || old?.isEnabled != value.isEnabled {
                 node.filter = value.isEnabled && !value.effects.isEmpty ? RenderGroupFilter(effects: value.effects) : nil
             }
+            #endif
             let opacity = value.isEnabled ? (value.opacity.isFinite ? min(max(value.opacity, 0), 1) : 0) : 1
             if old?.opacity != value.opacity || old?.isEnabled != value.isEnabled {
                 let start = node.alpha

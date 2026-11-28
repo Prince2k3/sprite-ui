@@ -2,12 +2,15 @@ import ECSCore
 import Foundation
 @preconcurrency import GameKit
 import Observation
-#if os(iOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 typealias GameCenterAuthenticationController = UIViewController
 #elseif os(macOS)
 import AppKit
 typealias GameCenterAuthenticationController = NSViewController
+#elseif os(watchOS)
+// Authentication on watchOS has no native view controller.
+enum GameCenterAuthenticationController {}
 #endif
 
 /// Small authentication boundary lets cancellation races be exercised without
@@ -20,11 +23,18 @@ struct GameCenterAuthenticationDriver {
 
     static var live: Self {
         Self(start: { callback in
+            #if os(watchOS)
+            GKLocalPlayer.local.authenticateHandler = { error in
+                let message = error?.localizedDescription
+                DispatchQueue.main.async { callback(nil, message) }
+            }
+            #else
             GKLocalPlayer.local.authenticateHandler = { controller, error in
                 let retained = controller.map(GameCenterCallback.init)
                 let message = error?.localizedDescription
                 DispatchQueue.main.async { callback(retained, message) }
             }
+            #endif
         }, cancel: { GKLocalPlayer.local.authenticateHandler = nil })
     }
 }
@@ -104,6 +114,7 @@ public enum GameCenterMatchmakingState: Equatable, Sendable {
 /// No friends-list access or friends-list usage description is needed here.
 /// Game Center fixes the match roster: replication baseline refreshes/rejoins
 /// can involve existing connected participants, but cannot add new GKPlayers.
+#if !os(watchOS)
 @MainActor @Observable
 public final class GameCenterMultiplayer {
     public private(set) var authenticationState: GameCenterAuthenticationState = .unauthenticated
@@ -114,7 +125,7 @@ public final class GameCenterMultiplayer {
     public private(set) var hasPendingInvite = false
     public private(set) var pendingInviterName: String?
 
-    #if os(iOS)
+    #if os(iOS) || os(tvOS) || os(visionOS)
     var authenticationController: UIViewController?
     #elseif os(macOS)
     var authenticationController: NSViewController?
@@ -455,6 +466,8 @@ public final class GameCenterMultiplayer {
     }
 }
 
+#endif
+
 /// Generation gates are shared by authentication and matchmaking, including
 /// callbacks already enqueued when a sheet is dismissed or a retry begins.
 struct GameCenterAttempt {
@@ -465,6 +478,7 @@ struct GameCenterAttempt {
     mutating func cancel() { token = nil }
 }
 
+#if !os(watchOS)
 private final class GameCenterMatchmakerDelegate: NSObject, GKMatchmakerViewControllerDelegate, Sendable {
     let cancelled: @MainActor @Sendable (ObjectIdentifier) -> Void
     let failed: @MainActor @Sendable (ObjectIdentifier, String) -> Void
@@ -512,3 +526,5 @@ private final class GameCenterInviteListener: NSObject, GKLocalPlayerListener, S
         DispatchQueue.main.async { callback(nil, retained, name) }
     }
 }
+
+#endif

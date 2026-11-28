@@ -1,3 +1,4 @@
+#if !os(watchOS)
 import Foundation
 
 extension GameHost {
@@ -45,3 +46,5 @@ extension GameHost {
         old?.detach(owner: presentationOwner)
     }
 }
+
+#endif

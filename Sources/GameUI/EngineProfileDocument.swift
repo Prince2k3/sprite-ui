@@ -1,3 +1,4 @@
+#if !os(watchOS) && !os(tvOS)
 import ECSCore
 import Foundation
 import SwiftUI
@@ -23,3 +24,5 @@ struct EngineProfileDocument: FileDocument {
         FileWrapper(regularFileWithContents: data)
     }
 }
+
+#endif

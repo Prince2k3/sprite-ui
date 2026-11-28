@@ -100,10 +100,12 @@ public struct GameView: View {
     private let make: Make
     private let update: Update?
     private let showsStatistics: Bool
+#if !os(watchOS)
     private let viewports: [GameViewport]?
     private let rendering: GameRenderConfiguration?
     private let renderMonitor: GameRenderMonitor?
     private let presentationSource: GamePresentationSource?
+#endif
     private let surfaceRegions: [GameSurfaceGeometry.ReservedRegion]?
     private let debug: SceneDebugController?
     private let makeAttachments: @MainActor () -> [GameAttachment]
@@ -111,6 +113,7 @@ public struct GameView: View {
     @State private var host = GameHost()
     @Environment(\.scenePhase) private var scenePhase
 
+    @available(watchOS, unavailable, message: "Use the basic GameView initializer on watchOS; Metal rendering, viewports, presentation mirrors and native statistics are unavailable.")
     public init(
         viewports: [GameViewport]? = nil,
         rendering: GameRenderConfiguration? = nil,
@@ -125,8 +128,10 @@ public struct GameView: View {
         self.make = make
         self.update = update
         self.showsStatistics = showsStatistics
+#if !os(watchOS)
         self.viewports = viewports
         self.rendering = rendering; self.renderMonitor = renderMonitor; self.presentationSource = presentation
+#endif
         self.surfaceRegions = surfaceRegions
         self.debug = debug
         self.makeAttachments = { [] }
@@ -146,24 +151,53 @@ public struct GameView: View {
     ///     GameAttachment(id: "name") { Text("Player") }
     /// }
     /// ```
+    @available(watchOS, unavailable, message: "Use the basic GameView initializer on watchOS; Metal rendering, viewports, presentation mirrors and native statistics are unavailable.")
     public init(viewports: [GameViewport]? = nil, rendering: GameRenderConfiguration? = nil,
                 renderMonitor: GameRenderMonitor? = nil, presentation: GamePresentationSource? = nil,
                 surfaceRegions: [GameSurfaceGeometry.ReservedRegion]? = nil, debug: SceneDebugController? = nil, showsStatistics: Bool = false, make: @escaping Make, update: Update? = nil,
                 @GameAttachmentBuilder attachments: @escaping @MainActor () -> [GameAttachment]) {
         self.make = make; self.update = update; self.showsStatistics = showsStatistics
+#if !os(watchOS)
         self.viewports = viewports
         self.rendering = rendering; self.renderMonitor = renderMonitor; self.presentationSource = presentation
+#endif
         self.surfaceRegions = surfaceRegions
         self.debug = debug
         makeAttachments = attachments
     }
 
+#if os(watchOS)
+    /// WatchKit's native SpriteKit presentation drives the existing renderer's
+    /// update, physics and finish callbacks; no second simulation timer is used.
+    public init(surfaceRegions: [GameSurfaceGeometry.ReservedRegion]? = nil,
+                debug: SceneDebugController? = nil, make: @escaping Make, update: Update? = nil) {
+        self.make = make; self.update = update; self.surfaceRegions = surfaceRegions
+        self.debug = debug; self.showsStatistics = false; self.makeAttachments = { [] }
+    }
+
+    public init(surfaceRegions: [GameSurfaceGeometry.ReservedRegion]? = nil,
+                debug: SceneDebugController? = nil, make: @escaping Make, update: Update? = nil,
+                @GameAttachmentBuilder attachments: @escaping @MainActor () -> [GameAttachment]) {
+        self.make = make; self.update = update; self.surfaceRegions = surfaceRegions
+        self.debug = debug; self.showsStatistics = false; self.makeAttachments = attachments
+    }
+#endif
+
+    @ViewBuilder
+    private var nativeHost: some View {
+#if os(watchOS)
+        WatchSceneHost(host: host, update: update, debug: debug, surfaceRegions: surfaceRegions)
+#else
+        SKViewHost(host: host, update: update, showsStatistics: showsStatistics, debug: debug,
+                   viewports: viewports, surfaceRegions: surfaceRegions, rendering: rendering,
+                   renderMonitor: renderMonitor, presentationSource: presentationSource)
+#endif
+    }
+
     public var body: some View {
         let definitions = makeAttachments()
         let ids = definitions.map(\.id)
-        return SKViewHost(host: host, update: update, showsStatistics: showsStatistics, debug: debug,
-                          viewports: viewports, surfaceRegions: surfaceRegions, rendering: rendering,
-                          renderMonitor: renderMonitor, presentationSource: presentationSource)
+        return nativeHost
             .overlay {
                 if let debug { SceneDebugOverlay(controller: debug, host: host) }
             }
@@ -226,10 +260,15 @@ final class GameHost {
     private var debugVisible = true
     private(set) var configuredViewports: [GameViewport]?
     private var viewportConfigurationRevision: UInt64 = 0
+#if os(watchOS)
+    let watchPresentation = WatchPresentationState()
+#else
     weak var nativeView: GameSKView?
+#endif
     private var presentationVisible = true
     private var presentationAppActive = true
     var isPresentationActive: Bool { presentationVisible && presentationAppActive }
+#if !os(watchOS)
     var renderConfiguration: GameRenderConfiguration?
     var renderMonitor: GameRenderMonitor?
     var requestedPresentationSource: GamePresentationSource?
@@ -252,16 +291,33 @@ final class GameHost {
         nativeView?.configurePresentation()
     }
 
+#endif
+
+    func updateNativeActivity() {
+#if os(watchOS)
+        let active = isPresentationActive
+        guard watchPresentation.isActive != active else { return }
+        renderer.resetFrameClock()
+        watchPresentation.isActive = active
+#else
+        nativeView?.updateViewportActivity()
+#endif
+    }
+
     func startPresentation() {
         presentationVisible = true
+#if !os(watchOS)
         activatePresentationSource()
-        nativeView?.updateViewportActivity()
+#endif
+        updateNativeActivity()
     }
 
     func setPresentationAppActive(_ active: Bool) {
         presentationAppActive = active
+#if !os(watchOS)
         if !active { suspendPresentationSource() }
-        nativeView?.updateViewportActivity()
+#endif
+        updateNativeActivity()
     }
 
     var activeDebugController: SceneDebugController? {
@@ -301,12 +357,14 @@ final class GameHost {
     /// Shared by SwiftUI disappearance and native-view dismantling.
     func stopPresentation() {
         presentationVisible = false
+#if !os(watchOS)
         suspendPresentationSource()
+#endif
         levels.cancel()
         // Cancellation after commit may finish its visuals asynchronously, but
         // an offscreen view must release its input lease immediately.
         levelPresentation.levelInputDidChange(blocked: false)
-        nativeView?.updateViewportActivity()
+        updateNativeActivity()
         attachmentStore.setVisible(false)
         setDebugVisible(false)
     }
@@ -337,7 +395,9 @@ final class GameHost {
     weak var actionInput: InputController? {
         didSet { levelPresentation.synchronizeInputSuppression() }
     }
+#if !os(watchOS) && !os(tvOS)
     var manipulationInput: GameManipulationInput?
+#endif
     weak var nativeInputSession: GameInputSession? {
         didSet { levelPresentation.synchronizeInputSuppression() }
     }
@@ -348,6 +408,7 @@ final class GameHost {
 
 }
 
+#if !os(watchOS)
 /// An `SKView` that notes which entity a touch starts on, before SwiftUI's gestures see it.
 final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     weak var host: GameHost?
@@ -439,7 +500,9 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
 
     func stopTrackingInput() {
         stopHingeObservation()
+#if !os(tvOS)
         host?.manipulationInput?.detach()
+#endif
         host?.stopPresentation()
         host?.releasePresentationSource()
         viewportRendering?.stop()
@@ -469,7 +532,9 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
         super.viewDidMoveToWindow()
         synchronizeSurfaceGeometry()
         updateViewportActivity()
+#if !os(tvOS)
         host?.manipulationInput?.windowChanged()
+#endif
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor); self.mouseMonitor = nil }
         if let id = host?.mouseContact { host?.endInput(id, cancelled: true); host?.mouseContact = nil }
         guard window != nil else { return }
@@ -515,7 +580,9 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
         super.didMoveToWindow()
         synchronizeSurfaceGeometry()
         updateViewportActivity()
+#if !os(tvOS)
         host?.manipulationInput?.windowChanged()
+#endif
         if let observer = contactObserver {
             observer.cancelTrackedContacts(); observer.view?.removeGestureRecognizer(observer)
             contactObserver = nil
@@ -606,10 +673,12 @@ private func makeView(host: GameHost, debug: SceneDebugController?) -> SKView {
     view.startHingeObservation()
     view.ignoresSiblingOrder = true
     view.configurePresentation()
+#if !os(tvOS)
     host.manipulationInput?.detach()
     let manipulation = GameManipulationInput(host: host)
     host.manipulationInput = manipulation
     manipulation.attach(to: view)
+#endif
     host.setDebugVisible(true)
     host.configureDebugController(debug)
     return view
@@ -622,3 +691,5 @@ private func configure(_ view: SKView, showsStatistics: Bool) {
     view.showsDrawCount = showsStatistics
     (view as? GameSKView)?.configureStatistics(showsStatistics)
 }
+
+#endif

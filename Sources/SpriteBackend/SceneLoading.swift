@@ -196,8 +196,12 @@ public struct SceneLoader {
         }
 
         if let effect = node as? SKEffectNode, effect.shouldEnableEffects {
+            #if canImport(CoreImage)
             let effects = (effect.filter as? RenderGroupFilter)?.effects
                 ?? effect.filter.flatMap(PostProcessEffect.init(filter:)).map { [$0] } ?? []
+            #else
+            let effects: [PostProcessEffect] = []
+            #endif
             entity.components.set(RenderGroupComponent(effects: effects, opacity: Float(effect.alpha), blendMode: SpriteBlendMode(effect.blendMode)))
         }
 

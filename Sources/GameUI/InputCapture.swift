@@ -137,7 +137,9 @@ extension GameHost {
         defer { isCancellingInputs = false }
         for contact in inputContacts.values { contact.cancelled = true }
         inputContacts.removeAll()
+#if !os(watchOS) && !os(tvOS)
         manipulationInput?.cancel()
+#endif
         renderer.cancelManipulations()
         if let nativeInputSession { nativeInputSession.cancelFromHost(preservingHinge: preservingHinge) }
         else if preservingHinge { actionInput?.cancelForCoordinateSpaceChange() }
@@ -247,7 +249,9 @@ final class GameInputRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegat
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches, cancelled: true) }
     private func finish(_ touches: Set<UITouch>, cancelled: Bool) {
         for touch in touches {
+#if !os(tvOS)
             host?.manipulationInput?.releaseTouch(touch, cancelled: cancelled)
+#endif
             if let id = contacts.removeValue(forKey: ObjectIdentifier(touch)) { host?.endInput(id, cancelled: cancelled) }
         }
         if contacts.isEmpty { state = .failed }

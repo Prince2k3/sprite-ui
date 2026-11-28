@@ -74,7 +74,7 @@ Choose **SpriteUISaves** for profiles and save slots without adding a renderer o
 
 ## Platform requirements
 
-Build with Xcode 27.2, the tested toolchain, or a compatible newer version supplying the required SDK. The package uses Swift 6 and supports deployment to iOS 18 or macOS 15 and later. Local profiles use those deployment targets; the optional GameSave adapter requires iOS or macOS 26 or later. Adding a Game Center library does not configure entitlements or service identifiers for your app.
+Build with Xcode 27.2, the tested toolchain, or a compatible newer version supplying the required SDK. The package uses Swift 6. Deployment targets and native-feature differences are listed in <doc:apple-platforms>, including iPadOS, Mac Catalyst, tvOS, visionOS, and watchOS. Local profiles are available on all supported platforms; the optional GameSave adapter requires a supported OS 26 or later and is unavailable on tvOS and watchOS. Adding a Game Center library does not configure entitlements or service identifiers for your app.
 
 ## Next lesson
 

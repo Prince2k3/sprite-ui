@@ -7,6 +7,8 @@ public extension View {
     /// controller. Use one controller per host and `isActive` for menu scopes.
     /// Pointer buttons are observed without consuming gestures or button clicks.
     /// Gamepads are sampled at 60 Hz; controls held on activation must go neutral.
+    /// On watchOS this scopes virtual input only; native devices are unavailable
+    /// and controller feedback reports unsupported.
     /// Pass `hinge` to opt in to calibrated `.hinge` samples. Raw hinge telemetry
     /// remains available through GameViewContent even without action routing.
     /// Native hinge samples require supported physical hinge hardware; the
@@ -204,6 +206,7 @@ final class GameInputRouter {
         for button in heldButtons.subtracting(pressed) { pointer(button, pressed: false) }
     }
 
+#if !os(watchOS)
     static func canonicalKey(_ key: KeyEquivalent) -> String {
         switch key {
         case .upArrow: "up"
@@ -217,6 +220,7 @@ final class GameInputRouter {
         default: String(key.character).lowercased()
         }
     }
+#endif
 }
 
 @MainActor
@@ -262,7 +266,9 @@ final class GameInputSession {
         if hingeRoutingActive != router.isActive {
             hingeRoutingActive = router.isActive
             host?.invalidateHingeSample()
+#if !os(watchOS)
             if hingeRoutingActive { host?.nativeView?.refreshHingeObservation() }
+#endif
         }
         if let host, host.hingeStore.hasCurrentSample {
             hinge.poll(host.hingeStore.state, at: ProcessInfo.processInfo.systemUptime)
@@ -321,6 +327,7 @@ final class GameInputSession {
     }
 }
 
+#if !os(watchOS)
 @MainActor
 private struct GameInputModifier: ViewModifier {
     let input: InputController?
@@ -461,11 +468,14 @@ private struct GameInputObserver: UIViewRepresentable {
 @MainActor
 private final class GameInputObserverView: UIView {
     weak var session: GameInputSession?
+#if !os(tvOS)
     private var observer: GamePointerObserver?
+#endif
     override func didMoveToWindow() {
         super.didMoveToWindow(); stop()
         session?.availability.windowActive = window != nil
         session?.refresh()
+#if !os(tvOS)
         guard let window else { return }
         let observer = GamePointerObserver()
         observer.coordinateView = self
@@ -473,12 +483,16 @@ private final class GameInputObserverView: UIView {
         observer.delaysTouchesBegan = false; observer.delaysTouchesEnded = false
         observer.delegate = observer
         window.addGestureRecognizer(observer); self.observer = observer
+#endif
     }
     func stop() {
+#if !os(tvOS)
         if let observer { observer.view?.removeGestureRecognizer(observer); self.observer = nil }
+#endif
     }
 }
 
+#if !os(tvOS)
 /// Never recognizes, prevents another recognizer, or cancels a SwiftUI touch.
 @MainActor
 private final class GamePointerObserver: UIGestureRecognizer, UIGestureRecognizerDelegate {
@@ -512,6 +526,57 @@ private final class GamePointerObserver: UIGestureRecognizer, UIGestureRecognize
     private func release() {
         for button in buttons { coordinateView?.session?.pointer(button, pressed: false) }
         buttons.removeAll()
+    }
+}
+#endif
+
+#endif
+#else
+@MainActor
+private struct GameInputModifier: ViewModifier {
+    let input: InputController?
+    let hub: PlayerInputHub?
+    let isActive: Bool
+    let hinge: HingeInputConfiguration?
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var session = GameInputSession()
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(GameHostPreferenceKey.self) { references in
+                MainActor.assumeIsolated { session.bind(references) }
+            }
+            .onAppear {
+                session.configure(input, hub: hub)
+                session.hinge.configure(hinge)
+                session.availability.visible = true
+                // Virtual controls have no native focus or window prerequisite.
+                session.availability.focused = true
+                session.availability.windowActive = true
+                session.availability.scopeActive = isActive
+                session.availability.sceneActive = scenePhase == .active
+                session.start()
+                session.bind(session.host.map { [GameHostReference(id: $0.inputHostID, host: $0)] } ?? [])
+            }
+            .onDisappear { session.stop() }
+            .onChange(of: hub.map(ObjectIdentifier.init) ?? input.map(ObjectIdentifier.init)) { _, _ in
+                guard session.availability.visible else { return }
+                if session.host?.actionInput === session.router.input { session.host?.actionInput = nil }
+                session.configure(input, hub: hub)
+                session.hinge.configure(hinge)
+                session.start()
+                session.bind(session.host.map { [GameHostReference(id: $0.inputHostID, host: $0)] } ?? [])
+            }
+            .onChange(of: scenePhase, initial: true) { _, value in
+                session.availability.sceneActive = value == .active; session.refresh()
+            }
+            .onChange(of: isActive, initial: true) { _, value in
+                session.availability.scopeActive = value; session.refresh()
+            }
+            .onChange(of: hub?.isEnabled ?? input?.isEnabled ?? false) { _, _ in session.refresh() }
+            .onChange(of: hinge) { _, configuration in
+                session.hinge.configure(configuration); session.refresh()
+            }
     }
 }
 #endif

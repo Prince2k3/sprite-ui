@@ -64,6 +64,7 @@ extension GameHost {
     }
 }
 
+#if !os(watchOS)
 extension GameSKView {
     func startHingeObservation() {
 #if !os(macOS)
@@ -128,3 +129,5 @@ extension GameSKView {
         host?.updateHingeState(nil)
     }
 }
+
+#endif

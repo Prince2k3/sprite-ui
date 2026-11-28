@@ -1,0 +1,61 @@
+name: PlatformSupport
+options:
+  bundleIdPrefix: dev.spriteui.platform
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+    tvOS: "18.0"
+    visionOS: "2.0"
+    watchOS: "11.0"
+packages:
+  SpriteUI:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    CODE_SIGNING_ALLOWED: NO
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targetTemplates:
+  Consumer:
+    type: application
+    sources: [App]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUI
+targets:
+  SpriteUIPhone:
+    templates: [Consumer]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  SpriteUIPad:
+    templates: [Consumer]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  SpriteUIMac:
+    templates: [Consumer]
+    platform: macOS
+  SpriteUITV:
+    templates: [Consumer]
+    platform: tvOS
+  SpriteUIVision:
+    templates: [Consumer]
+    platform: visionOS
+    settings:
+      base:
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  SpriteUIWatch:
+    templates: [Consumer]
+    platform: watchOS
+    settings:
+      base:
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: YES

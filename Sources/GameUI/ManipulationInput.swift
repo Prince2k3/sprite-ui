@@ -1,3 +1,4 @@
+#if !os(watchOS) && !os(tvOS)
 @_spi(Backend) import ECSCore
 @_spi(Backend) import SpriteBackend
 import SpriteKit
@@ -430,4 +431,6 @@ extension GameManipulationInput: UIGestureRecognizerDelegate {
         }
     }
 }
+#endif
+
 #endif

@@ -65,6 +65,7 @@ extension GameHost {
     }
 }
 
+#if !os(watchOS)
 extension GameSKView {
     /// Queries the containing view, never a global screen or device-size table.
     func synchronizeSurfaceGeometry() {
@@ -109,3 +110,5 @@ extension GameSKView {
     }
 #endif
 }
+
+#endif

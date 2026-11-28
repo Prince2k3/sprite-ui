@@ -40,6 +40,7 @@ public enum GameCenterError: Error, LocalizedError, Equatable, Sendable {
 /// peer is removed; a host departure ends the match without electing a new host.
 /// Initial peers are available synchronously in `connectedPeers`; subsequent
 /// changes and packets are delivered to `onEvent` on the main actor.
+#if !os(watchOS)
 @MainActor
 public final class GameCenterTransport: NetworkTransport {
     nonisolated public static let maximumReliablePayloadBytes = 48_000
@@ -165,6 +166,8 @@ public final class GameCenterTransport: NetworkTransport {
     }
 }
 
+#endif
+
 /// Shared validation keeps the completion gate and deterministic election testable
 /// without signing in or constructing GameKit objects.
 enum GameCenterRoster {
@@ -230,6 +233,7 @@ final class GameCenterMatchSignalRouter {
 
 /// GameKit callbacks may arrive off the main actor. Snapshot only GameKit's
 /// sender identity and bytes, then enqueue on the serial main queue in order.
+#if !os(watchOS)
 final class GameCenterMatchDelegate: NSObject, GKMatchDelegate, Sendable {
     let receive: @MainActor @Sendable (GameCenterMatchSignal) -> Void
     init(receive: @escaping @MainActor @Sendable (GameCenterMatchSignal) -> Void) { self.receive = receive }
@@ -266,3 +270,5 @@ final class GameCenterMatchDelegate: NSObject, GKMatchDelegate, Sendable {
 
     func match(_ match: GKMatch, shouldReinviteDisconnectedPlayer player: GKPlayer) -> Bool { false }
 }
+
+#endif

@@ -1,6 +1,8 @@
 @_spi(Backend) import ECSCore
 @_spi(Backend) import SpriteBackend
+#if !os(watchOS)
 import Metal
+#endif
 import SpriteKit
 import SwiftUI
 
@@ -24,10 +26,21 @@ final class GameLevelPresentation: LevelPresentation {
     }
 
     var isLevelPresentationAvailable: Bool {
+#if os(watchOS)
+        // Fades can cover a live native surface; cross-fades require capture,
+        // which reports presentationUnavailable below.
+        guard !capturing, let host, host.watchPresentation.isActive else { return false }
+        let size = host.surfaceState.geometry.size
+        return size.width.isFinite && size.height.isFinite && size.width > 0 && size.height > 0
+#else
         !capturing && host?.nativeView?.isLevelPresentationAvailable == true
+#endif
     }
 
     func captureLevelPresentation() throws -> SpriteImage {
+#if os(watchOS)
+        throw LevelLoadingError.presentationUnavailable
+#else
         guard isLevelPresentationAvailable, let view = host?.nativeView else {
             throw LevelLoadingError.presentationUnavailable
         }
@@ -35,6 +48,7 @@ final class GameLevelPresentation: LevelPresentation {
         defer { capturing = false }
         do { return try view.captureLevelPresentation() }
         catch { throw LevelLoadingError.presentationUnavailable }
+#endif
     }
 
     func levelInputDidChange(blocked: Bool) {
@@ -76,6 +90,7 @@ final class GameLevelPresentation: LevelPresentation {
 /// Shared readback for the cached compositor and legacy render-only path.
 @MainActor
 enum LevelPresentationPixels {
+#if !os(watchOS)
     static func makeTexture(device: any MTLDevice, width: Int, height: Int) throws -> any MTLTexture {
         guard width > 0, height > 0 else { throw LevelLoadingError.presentationUnavailable }
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -146,6 +161,8 @@ enum LevelPresentationPixels {
         guard command.status == .completed else { throw LevelLoadingError.presentationUnavailable }
         return image(from: texture)
     }
+
+#endif
 
     static func cgImage(_ image: SpriteImage) -> CGImage? {
         guard let provider = CGDataProvider(data: Data(image.pixels) as CFData) else { return nil }

@@ -2,7 +2,7 @@
 title: Releasing SpriteUI
 tags: [spriteui, releases, verification]
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-28
 status: active
 type: permanent
 ---
@@ -21,6 +21,7 @@ Use Xcode 27.2 or a compatible newer toolchain. From the repository root:
 swift test
 python3 -B -m unittest discover -s Tools/tests
 Tools/build-documentation.sh check
+python3 Tools/check-platform-support.py
 git diff --check
 ```
 
@@ -28,6 +29,12 @@ Build a fresh consuming app against the candidate Git tag using an exact package
 version. Verify both `SpriteUI` and `SpriteUICore`, including an iOS simulator
 build and a macOS build. A local Git mirror can establish version resolution
 before a remote repository exists; it does not verify remote access.
+
+The generated [[Examples/PlatformSupport/readme]] project supplies seven consumer
+destinations. Its Apple platforms CI workflow builds iOS, iPadOS, Mac Catalyst,
+macOS, tvOS, visionOS, and watchOS separately. These builds establish compile
+coverage, not runtime or native-service coverage. Regenerate the project with
+XcodeGen after changing its project.yml.
 
 Exercise the example app on a simulator or device. Record native service checks
 separately: offline tests do not complete signed two-account Game Center or

@@ -23,7 +23,9 @@ private struct SceneEngineProfilingPanel: View {
     let controller: SceneDebugController
     @Environment(\.engineProfileRecordingStarted) private var recordingStarted
     @State private var showsSystems = false
+#if !os(watchOS) && !os(tvOS)
     @State private var exportDocument: EngineProfileDocument?
+#endif
     @State private var showsExporter = false
     @State private var showsExportError = false
     @State private var exportError = ""
@@ -64,6 +66,7 @@ private struct SceneEngineProfilingPanel: View {
             }
         }
         .monospacedDigit()
+#if !os(watchOS) && !os(tvOS)
         .fileExporter(isPresented: $showsExporter, document: exportDocument,
                       contentType: .json, defaultFilename: "engine-profile.json") { result in
             switch result {
@@ -72,6 +75,7 @@ private struct SceneEngineProfilingPanel: View {
             }
             exportDocument = nil
         }
+#endif
         .alert("Couldn’t export profile", isPresented: $showsExportError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -98,6 +102,7 @@ private struct SceneEngineProfilingPanel: View {
                 exportStatus = ""
             }
             .accessibilityIdentifier("engine-profile-reset")
+#if !os(watchOS) && !os(tvOS)
             Button("JSON", systemImage: "square.and.arrow.up") {
                 guard controller.scene?.profiler === profiler else { return }
                 do {
@@ -111,6 +116,9 @@ private struct SceneEngineProfilingPanel: View {
             .disabled(profiler.capturedFrameCount == 0)
             .accessibilityLabel("Export profile as JSON")
             .accessibilityIdentifier("engine-profile-export")
+#else
+            Text("JSON file export is unavailable on this platform.").foregroundStyle(.secondary)
+#endif
         }
         .buttonStyle(.bordered)
     }
@@ -148,7 +156,7 @@ private struct SceneEngineProfilingPanel: View {
             } else {
                 Text("Renderer workload unavailable for this frame.").foregroundStyle(.secondary)
             }
-            DisclosureGroup("Systems (\(frame.systems.count))", isExpanded: $showsSystems) {
+            GameDebugDisclosure("Systems (\(frame.systems.count))", isExpanded: $showsSystems) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(frame.systems.enumerated()), id: \.offset) { _, system in
                         VStack(alignment: .leading, spacing: 2) {
@@ -273,6 +281,7 @@ struct SceneDebugOverlay: View {
         GeometryReader { geometry in
             if isBound, host.debugInput.isActive {
                 ZStack(alignment: .topTrailing) {
+#if !os(watchOS) && !os(tvOS)
                     if host.isDebugPicking {
                         Color.clear
                             .contentShape(Rectangle())
@@ -283,6 +292,7 @@ struct SceneDebugOverlay: View {
                             })
                             .accessibilityLabel("Pick a scene entity")
                     }
+#endif
                     if hasPanel {
                         // Keep a profiling-only HUD clear of bottom game controls
                         // on short landscape surfaces; its contents can scroll.
@@ -293,7 +303,9 @@ struct SceneDebugOverlay: View {
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                             .contentShape(RoundedRectangle(cornerRadius: 12))
                             // Consume empty-space taps before a host's scene tap gesture.
+#if !os(tvOS)
                             .onTapGesture { }
+#endif
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                                 host.reportDebugPanel($0)
                             }
@@ -370,9 +382,14 @@ struct SceneDebugOverlay: View {
             .buttonStyle(.bordered)
             HStack {
                 Text("Time scale")
+#if !os(tvOS)
                 Slider(value: Binding(get: { controller.timeScale }, set: { controller.timeScale = $0 }),
                        in: 0...4, step: 0.25)
                     .accessibilityLabel("Simulation time scale")
+#else
+                Button("Slower") { controller.timeScale = max(0, controller.timeScale - 0.25) }
+                Button("Faster") { controller.timeScale = min(4, controller.timeScale + 0.25) }
+#endif
                 Text("\(controller.timeScale, specifier: "%.2f")×")
                     .monospacedDigit()
                     .frame(minWidth: 44, alignment: .trailing)
@@ -382,11 +399,15 @@ struct SceneDebugOverlay: View {
 
     private var selectionControls: some View {
         HStack {
+#if !os(watchOS) && !os(tvOS)
             Button(host.isDebugPicking ? "Done picking" : "Pick entity", systemImage: "scope") {
                 host.setDebugPicking(!host.isDebugPicking)
             }
             .buttonStyle(.bordered)
             .accessibilityValue(host.isDebugPicking ? "On" : "Off")
+#else
+            Text("Direct scene picking is unavailable. Select an entity in the hierarchy.")
+#endif
             Button("Clear") { controller.clearSelection() }
                 .disabled(controller.selectedEntityID == nil)
         }
@@ -398,7 +419,7 @@ struct SceneDebugOverlay: View {
             Text("Render FPS \(snapshot.framesPerSecond, specifier: "%.1f") · Sim frame \(snapshot.simulationFrameNumber)")
             Text("Entities \(snapshot.activeEntityCount)/\(snapshot.entityCount) active · Nodes \(snapshot.nodeCount)")
             Text("Debug nodes \(snapshot.overlayNodeCount) · Playbacks \(snapshot.activePlaybackCount)")
-            DisclosureGroup("System timings", isExpanded: $showsTimings) {
+            GameDebugDisclosure("System timings", isExpanded: $showsTimings) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(snapshot.systems.enumerated()), id: \.offset) { _, timing in
                         HStack(alignment: .firstTextBaseline) {
@@ -415,9 +436,9 @@ struct SceneDebugOverlay: View {
     }
 
     private var inspector: some View {
-        DisclosureGroup("Entity inspector", isExpanded: $showsInspector) {
+        GameDebugDisclosure("Entity inspector", isExpanded: $showsInspector) {
             VStack(alignment: .leading, spacing: 8) {
-                DisclosureGroup("Hierarchy", isExpanded: $showsHierarchy) {
+                GameDebugDisclosure("Hierarchy", isExpanded: $showsHierarchy) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(controller.snapshot.entities, id: \.id) { entity in
@@ -484,6 +505,33 @@ struct SceneDebugOverlay: View {
                 Label(diagnostic, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
         }
+#if !os(watchOS) && !os(tvOS)
         .textSelection(.enabled)
+#endif
+    }
+}
+
+/// watchOS and tvOS have no DisclosureGroup; buttons keep sections expandable.
+private struct GameDebugDisclosure<Content: View>: View {
+    let title: String
+    @Binding var isExpanded: Bool
+    let content: Content
+
+    init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        self.title = title; self._isExpanded = isExpanded; self.content = content()
+    }
+
+    var body: some View {
+#if os(watchOS) || os(tvOS)
+        VStack(alignment: .leading) {
+            Button { isExpanded.toggle() } label: {
+                Label(title, systemImage: isExpanded ? "chevron.down" : "chevron.right")
+            }
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            if isExpanded { content }
+        }
+#else
+        DisclosureGroup(title, isExpanded: $isExpanded) { content }
+#endif
     }
 }

@@ -9,3 +9,5 @@ Package.resolved
 /Examples/DemoBots/build
 /Examples/DemoBots/build-mac
 __pycache__/
+
+/Examples/PlatformSupport/build

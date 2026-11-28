@@ -94,10 +94,30 @@ public final class GameCenterServices {
     /// presents sign-in, then continues to the originally requested destination.
     public func present(_ destination: GameCenterDestination) {
         lastError = nil
+        #if os(watchOS)
+        if !isPreview {
+            switch destination {
+            case .matchmaking, .achievements, .leaderboards, .leaderboard, .activityDefinition, .challengeOverview, .challengeDefinition:
+                lastError = .unavailable; return
+            default: break
+            }
+        }
+        #endif
+        #if os(tvOS) || os(visionOS)
+        if !isPreview {
+            switch destination {
+            case .activityDefinition, .challengeOverview, .challengeDefinition:
+                lastError = .unavailable; return
+            default: break
+            }
+        }
+        #endif
         if destination == .matchmaking, party.isActive { lastError = .operationInProgress; return }
         switch destination {
-        case .activities, .activityDefinition, .challenges, .challengeOverview, .challengeDefinition:
+        case .activities, .activityDefinition:
             guard isPreview || GameCenterActivities.isSupported else { lastError = .unavailable; return }
+        case .challenges, .challengeOverview, .challengeDefinition:
+            guard isPreview || GameCenterChallenges.isSupported else { lastError = .unavailable; return }
         default: break
         }
         switch destination {
@@ -117,6 +137,9 @@ public final class GameCenterServices {
 
     /// Configures a real-time match request before presenting its built-in UI.
     public func presentMatchmaking(_ request: GameCenterMatchRequest = .init()) throws {
+        #if os(watchOS)
+        guard isPreview else { throw GameCenterServiceError.unavailable }
+        #endif
         try request.validate()
         guard !party.isActive, networkSession == nil, multiplayer.transport == nil else { throw GameCenterServiceError.operationInProgress }
         matchRequest = request
@@ -130,6 +153,9 @@ public final class GameCenterServices {
                         request: GameCenterMatchRequest = .init(),
                         configuration: NetworkSessionConfiguration = .init(),
                         replicationPolicy: NetworkReplicationPolicy = .all, replicationBudget: NetworkReplicationBudget? = nil) throws {
+        #if os(watchOS)
+        throw GameCenterServiceError.unavailable
+        #else
         guard !isPreview else { throw GameCenterServiceError.unavailable }
         guard !party.isActive, pendingSchema == nil, networkSession == nil, multiplayer.transport == nil else {
             throw GameCenterServiceError.operationInProgress
@@ -139,6 +165,7 @@ public final class GameCenterServices {
         pendingReplicationPolicy = replicationPolicy; pendingReplicationBudget = replicationBudget
         matchRequest = request
         present(.matchmaking)
+        #endif
     }
 
     /// Attaches an already-ready Game Center match, choosing authority and
@@ -200,7 +227,9 @@ public final class GameCenterServices {
             // Sign-in explicitly enables the shared services. Register early
             // enough to receive pending turn notifications before inbox loading.
             do { try turnBased.start() } catch { recordFailure(error) }
-            do { try activities.startListening() } catch { recordFailure(error) }
+            if GameCenterActivities.isSupported {
+                do { try activities.startListening() } catch { recordFailure(error) }
+            }
         }
         if isAuthenticated, let next = pendingDestination {
             pendingDestination = nil; destination = next

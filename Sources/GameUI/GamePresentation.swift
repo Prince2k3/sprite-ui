@@ -1,3 +1,4 @@
+#if !os(watchOS)
 import MetalKit
 import Observation
 import SwiftUI
@@ -494,5 +495,20 @@ private struct GamePresentationNativeView: UIViewRepresentable {
         coordinator.disconnect()
         view.delegate = nil
     }
+}
+#endif
+
+#else
+import SwiftUI
+
+@available(watchOS, unavailable, message: "watchOS does not support Metal presentation mirrors.")
+public final class GamePresentationSource {
+    public init(viewportID: String? = nil) {}
+}
+
+@available(watchOS, unavailable, message: "watchOS does not support Metal presentation mirrors.")
+public struct GamePresentationView: View {
+    public init(source: GamePresentationSource) {}
+    public var body: some View { EmptyView() }
 }
 #endif

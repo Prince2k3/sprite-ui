@@ -12,37 +12,45 @@ public struct GameCenterAuthenticationView: View {
 
     public var body: some View {
         ZStack {
+            #if !os(watchOS)
             if let controller = multiplayer.authenticationController {
                 GameCenterControllerView(controller: controller)
                     .id(ObjectIdentifier(controller))
             } else {
-                VStack(spacing: 16) {
-                    Text("Game Center").font(.headline)
-                    switch multiplayer.authenticationState {
-                    case .unauthenticated:
-                        Text("Sign in to play multiplayer games.")
-                        Button("Sign In") { multiplayer.authenticate() }
-                    case .authenticating:
-                        ProgressView("Signing in…")
-                    case .authenticated:
-                        Text(multiplayer.localPeer?.displayName ?? "Signed in")
-                        Button("Done") { dismiss() }
-                    case .failed(let message):
-                        Text(message)
-                        Button("Try Again") { multiplayer.authenticate() }
-                    }
-                    if multiplayer.authenticationState != .authenticated {
-                        Button("Cancel", role: .cancel) {
-                            multiplayer.cancelAuthentication()
-                            dismiss()
-                        }
-                    }
-                }
-                .padding()
-                .multilineTextAlignment(.center)
+                authenticationContent
             }
+            #else
+            authenticationContent
+            #endif
         }
         .onDisappear { multiplayer.cancelAuthentication() }
+    }
+
+    private var authenticationContent: some View {
+        VStack(spacing: 16) {
+            Text("Game Center").font(.headline)
+            switch multiplayer.authenticationState {
+            case .unauthenticated:
+                Text("Sign in to play multiplayer games.")
+                Button("Sign In") { multiplayer.authenticate() }
+            case .authenticating:
+                ProgressView("Signing in…")
+            case .authenticated:
+                Text(multiplayer.localPeer?.displayName ?? "Signed in")
+                Button("Done") { dismiss() }
+            case .failed(let message):
+                Text(message)
+                Button("Try Again") { multiplayer.authenticate() }
+            }
+            if multiplayer.authenticationState != .authenticated {
+                Button("Cancel", role: .cancel) {
+                    multiplayer.cancelAuthentication()
+                    dismiss()
+                }
+            }
+        }
+        .padding()
+        .multilineTextAlignment(.center)
     }
 }
 
@@ -64,6 +72,7 @@ public struct GameCenterMatchmakingView: View {
 
     public var body: some View {
         ZStack {
+            #if !os(watchOS)
             if let controller = multiplayer.matchmakingController,
                multiplayer.matchmakingState == .matchmaking {
                 #if os(macOS)
@@ -76,40 +85,47 @@ public struct GameCenterMatchmakingView: View {
                     .id(ObjectIdentifier(controller))
                 #endif
             } else {
-                VStack(spacing: 16) {
-                    Text("Game Center Multiplayer").font(.headline)
-                    if let actionError { Text(actionError) }
-                    switch multiplayer.matchmakingState {
-                    case .idle, .failed:
-                        if case .failed(let message) = multiplayer.matchmakingState { Text(message) }
-                        if multiplayer.hasPendingInvite {
-                            Text("Invitation from \(multiplayer.pendingInviterName ?? "a player")")
-                            Button("Accept Invitation") { perform { try multiplayer.acceptPendingInvite() } }
-                            Button("Decline Invitation") { multiplayer.declinePendingInvite() }
-                        }
-                        Button("Find Match") { perform { try multiplayer.findMatch(request) } }
-                            .disabled(multiplayer.authenticationState != .authenticated)
-                        if multiplayer.authenticationState != .authenticated { Text("Sign in to Game Center first.") }
-                    case .matchmaking:
-                        ProgressView("Finding players…")
-                    case .waitingForPlayers:
-                        ProgressView("Waiting for all players to connect…")
-                    case .ready:
-                        Text("Match ready")
-                        Button("Done") { dismiss() }
-                    }
-                    if multiplayer.matchmakingState != .ready {
-                        Button("Cancel", role: .cancel) {
-                            multiplayer.cancelMatchmaking()
-                            dismiss()
-                        }
-                    }
-                }
-                .padding()
-                .multilineTextAlignment(.center)
+                matchmakingContent
             }
+            #else
+            matchmakingContent
+            #endif
         }
         .onDisappear { multiplayer.cancelMatchmaking() }
+    }
+
+    private var matchmakingContent: some View {
+        VStack(spacing: 16) {
+            Text("Game Center Multiplayer").font(.headline)
+            if let actionError { Text(actionError) }
+            switch multiplayer.matchmakingState {
+            case .idle, .failed:
+                if case .failed(let message) = multiplayer.matchmakingState { Text(message) }
+                if multiplayer.hasPendingInvite {
+                    Text("Invitation from \(multiplayer.pendingInviterName ?? "a player")")
+                    Button("Accept Invitation") { perform { try multiplayer.acceptPendingInvite() } }
+                    Button("Decline Invitation") { multiplayer.declinePendingInvite() }
+                }
+                Button("Find Match") { perform { try multiplayer.findMatch(request) } }
+                    .disabled(multiplayer.authenticationState != .authenticated)
+                if multiplayer.authenticationState != .authenticated { Text("Sign in to Game Center first.") }
+            case .matchmaking:
+                ProgressView("Finding players…")
+            case .waitingForPlayers:
+                ProgressView("Waiting for all players to connect…")
+            case .ready:
+                Text("Match ready")
+                Button("Done") { dismiss() }
+            }
+            if multiplayer.matchmakingState != .ready {
+                Button("Cancel", role: .cancel) {
+                    multiplayer.cancelMatchmaking()
+                    dismiss()
+                }
+            }
+        }
+        .padding()
+        .multilineTextAlignment(.center)
     }
 
     private func perform(_ action: () throws -> Void) {
@@ -118,7 +134,7 @@ public struct GameCenterMatchmakingView: View {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
 
 private struct GameCenterControllerView: UIViewControllerRepresentable {

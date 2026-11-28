@@ -591,7 +591,7 @@ private func loadedNativeMatch(_ match: GKTurnBasedMatch,
     }
     let participants = match.participants.enumerated().map { slot, participant in
         GameCenterTurnBasedParticipant(slot: slot, player: participant.player.map {
-            NetworkPeer(id: .init(rawValue: $0.gamePlayerID), displayName: $0.displayName)
+            NetworkPeer(id: .init(rawValue: $0.spriteUIPlayerID), displayName: $0.displayName)
         }, status: [.unknown, .invited, .declined, .matching, .active, .done][safe: participant.status.rawValue] ?? .unknown,
            outcome: GameCenterTurnBasedOutcome(rawValue: participant.matchOutcome.rawValue) ?? .unknown)
     }
