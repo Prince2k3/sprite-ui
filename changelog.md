@@ -2,14 +2,14 @@
 title: SpriteUI Changelog
 tags: [spriteui, releases]
 created: 2026-11-25
-updated: 2026-11-28
+updated: 2026-11-29
 status: active
 type: permanent
 ---
 
 # Changelog
 
-## Unreleased
+## 0.5.3 — 2026-11-29
 
 - Fix entity-targeted gestures retaining an empty host binding after the GameView
   preference arrives. Keep host discovery and coordinate origins live across view
@@ -62,6 +62,11 @@ type: permanent
   macOS, tvOS, visionOS, and watchOS, with native SwiftUI controls and shared
   XcodeGen schemes. Include iOS UI tests for the semantic tree and touch routing;
   true VoiceOver activation and adjustment still require manual checks.
+
+Verification: 1,357 affected Swift tests pass. Native checks cover 12 targeted
+gesture cases, Phone tap/drag/keyboard interaction, TV Remote scrolling, and
+modal restoration. All seven platform consumers build, and DocC builds with
+warnings treated as errors.
 
 ## 0.5.2 — 2026-11-28
 

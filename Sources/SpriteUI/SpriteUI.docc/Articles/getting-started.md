@@ -9,7 +9,7 @@ The basic scene below works on every supported platform.
 
 Build with Xcode 27.2, the tested toolchain, or a compatible newer version. The source requires its build SDK; deployment minimums for each platform are listed in <doc:apple-platforms>. SpriteUI uses Swift 6.
 
-In Xcode, choose **File > Add Package Dependencies**, enter `https://github.com/Prince2k3/sprite-ui.git`, and select **Exact Version: 0.5.2**. Add the **SpriteUI** library to your app target. If you already have a local checkout, choose **Add Local** instead and select the folder containing `Package.swift`.
+In Xcode, choose **File > Add Package Dependencies**, enter `https://github.com/Prince2k3/sprite-ui.git`, and select **Exact Version: 0.5.3**. Add the **SpriteUI** library to your app target. If you already have a local checkout, choose **Add Local** instead and select the folder containing `Package.swift`.
 
 A ``SpriteUI/GameView`` gives your SwiftUI layout a place to draw a game. Inside it, create an ``SpriteUI/Entity`` for the player. The entity gives the player an identity; its ``SpriteUI/SpriteComponent`` supplies the color and size.
 
