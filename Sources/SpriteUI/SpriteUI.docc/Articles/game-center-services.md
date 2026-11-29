@@ -42,7 +42,7 @@ The modifier shuts down services when its parent disappears. Keep that parent ab
 
 ## Record progress and show the score
 
-Achievements measure progress from 0 through 100 percent. Load existing progress before reporting when you need to avoid repeating a completion. Known progress only increases; the native dashboard supplies descriptions for achievements the player has not started.
+Achievements measure progress from 0 through 100 percent. Load existing progress before reporting when you need to avoid repeating a completion. Known progress only increases. Since 0.5.2, `load()` also loads localized achievement titles and visible configured achievements with zero progress. Hidden achievements remain undisclosed until progress is recorded. `GameCenterAchievement.title` is optional; custom UI can fall back to `identifier`.
 
 Leaderboard scores are separate reports. Submit the round result, then load entries to refresh the display. Here, the preview keeps 120 as the best score after a later 80-point result.
 
@@ -60,6 +60,45 @@ func recordPracticeResult(using services: GameCenterServices) async throws -> Ga
 ```
 
 Replace `first-steps` and `practice-score` with configured identifiers for live use. Call the helper from an app task and show any error. Preview data lasts only as long as the service instance; its rank 1 is a local result, not a comparison with other players. Live ordering and score formatting come from the leaderboard configuration. Entry ranges are one-based and allow at most 100 results per request.
+
+## Choose supported screens on Apple Watch and Apple TV
+
+New in 0.5.2, `GameCenterCapabilities.current` and `services.capabilities` describe native API availability for the current platform and OS. They do not check authentication, signing, network connectivity, or server configuration. Preview services expose the same native capability values, while their local data remains usable without accounts.
+
+| Capability | watchOS | tvOS | iOS, iPadOS, Mac Catalyst, macOS, visionOS |
+| --- | --- | --- | --- |
+| `supportsAuthentication` | Yes, controller-free handler | Yes | Yes |
+| `supportsAchievementProgress` | Yes | Yes | Yes |
+| `supportsLeaderboards` | Yes | Yes | Yes |
+| `supportsTurnBasedData` | Yes | Yes | Yes |
+| `supportsRealTimeMatches` | No | Yes | Yes |
+| `supportsNativeDashboard` | No | Yes | Yes |
+| `supportsActivities` | No | 26+ | 26+ |
+| `supportsChallenges` (metadata and reports) | 26+ | 26+ | 26+ |
+| `supportsNativeSocialDashboard` (activity/challenge presentation) | No | No | 26+ except visionOS |
+
+On watchOS, `.achievements`, `.leaderboards`, and `.leaderboard(identifier)` use compact, scrollable SwiftUI data screens. They show localized titles when available, achievement percentages, leaderboard ranks, player names, formatted scores, and the local player's rank. Scores load in pages of 25. Empty, loading, retry, refresh, and dismissal states are explicit. Sign-in and turn-based matchmaking screens also scroll to fit a watch. The real-time button is disabled with a watchOS availability label because the SDK excludes `GKMatch`.
+
+Live tvOS keeps its native authentication, achievement/leaderboard dashboard, and real-time matchmaking path. Native activity/challenge dashboard actions are unavailable on tvOS, visionOS, and watchOS even where their metadata APIs are supported. The built-in social views disable those native presentation actions in live mode.
+
+Preview progress destinations use these data screens on **every platform**, including Apple TV. Seed the retained instance before opening its menu:
+
+```swift
+import SpriteUIGameCenter
+
+@MainActor
+func makeProgressPreview() async throws -> GameCenterServices {
+    let services = GameCenterServices.preview()
+    try await services.achievements.report(progress: 50, for: "sample.starter")
+    try await services.leaderboards.submit(score: 120, to: "sample.score")
+    services.present(.leaderboards)
+    return services
+}
+```
+
+`leaderboards.loadCatalog()` discovers configured classic and recurring leaderboards through GameKit's native catalog, without requiring identifiers from the app. It returns `[GameCenterLeaderboardDefinition]`; each value contains `identifier`, optional localized `title`, optional `groupIdentifier`, and `isRecurring`. `leaderboards.catalog` holds the last successfully loaded catalog. Preview discovery lists only identifiers submitted to that service instance and never calls Apple. An empty preview therefore has an empty catalog.
+
+Catalog loading shares the leaderboard service's existing single-operation, identity, and cancellation boundary. Account changes or shutdown retire pending results and clear cached catalog metadata; a late callback cannot replace a newer result. Serialize catalog, entry, and submission operations on a given instance. Native leaderboard configuration, ordering, and localization follow [Apple's leaderboard APIs](https://developer.apple.com/documentation/gamekit/encourage-progress-and-competition-with-leaderboards).
 
 ## Pass a small game state to the next player
 
@@ -134,7 +173,7 @@ Cancellation retires local work; a server write may already have completed. Relo
 
 ## Native setup and remaining checks
 
-Enable Game Center in the consuming target, link GameKit, and use matching bundle ID, signing, and provisioning. Sandboxed macOS apps need incoming and outgoing networking. Configure achievements, leaderboards, app-version enablement, and [multiplayer compatibility](https://developer.apple.com/help/app-store-connect/configure-game-center/add-multiplayer-compatibility) in App Store Connect. Apple's [configuration guide](https://developer.apple.com/documentation/gamekit/initializing-and-configuring-game-center) also describes Xcode's local testing on supported physical devices. Activities and challenges require iOS/macOS 26+.
+Enable Game Center in the consuming target, link GameKit, and use matching bundle ID, signing, and provisioning. Sandboxed macOS apps need incoming and outgoing networking. Configure achievements, leaderboards, app-version enablement, and [multiplayer compatibility](https://developer.apple.com/help/app-store-connect/configure-game-center/add-multiplayer-compatibility) in App Store Connect. Apple's [configuration guide](https://developer.apple.com/documentation/gamekit/initializing-and-configuring-game-center) also describes Xcode's local testing on supported physical devices. Activities require OS 26+ and are unavailable on watchOS. Challenge metadata and reports require OS 26+, including watchOS; native social presentation is limited to iOS, iPadOS, Mac Catalyst, and macOS 26+.
 
 The repository's setup checker can inspect a built app:
 

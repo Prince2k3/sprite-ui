@@ -3,6 +3,20 @@ import Foundation
 @preconcurrency import GameKit
 import Observation
 
+/// Localized, value-only metadata discovered from Game Center's native catalog.
+public struct GameCenterLeaderboardDefinition: Identifiable, Hashable, Sendable {
+    public var id: String { identifier }
+    public let identifier: String
+    public let title: String?
+    public let groupIdentifier: String?
+    public let isRecurring: Bool
+
+    public init(identifier: String, title: String? = nil, groupIdentifier: String? = nil, isRecurring: Bool = false) {
+        self.identifier = identifier; self.title = title
+        self.groupIdentifier = groupIdentifier; self.isRecurring = isRecurring
+    }
+}
+
 public struct GameCenterLeaderboardEntry: Identifiable, Hashable, Sendable {
     public var id: NetworkPeerID { player.id }
     public let rank: Int
@@ -43,11 +57,16 @@ public final class GameCenterLeaderboards {
         synchronizeIdentity()
         return results
     }
+    public var catalog: [GameCenterLeaderboardDefinition] {
+        synchronizeIdentity()
+        return definitions
+    }
     public var isLoading: Bool { active != nil }
     @ObservationIgnored private let context: GameCenterServiceContext
     @ObservationIgnored private let usesPreviewStore: Bool
     @ObservationIgnored private let backend: GameCenterLeaderboardsBackend
     private var results: GameCenterLeaderboardResults?
+    private var definitions: [GameCenterLeaderboardDefinition] = []
     @ObservationIgnored private var previewScores: [String: GameCenterLeaderboardEntry] = [:]
     @ObservationIgnored private var owner: GameCenterServiceContext.Operation?
     private var active: UUID?
@@ -68,7 +87,7 @@ public final class GameCenterLeaderboards {
 
     public func submit(score: Int, to identifier: String, context scoreContext: UInt64 = 0) async throws {
         try validateGameCenterIdentifier(identifier)
-        _ = try await perform { [usesPreviewStore, backend] operation, _ in
+        _ = try await perform { [usesPreviewStore, backend] operation, _ -> GameCenterLeaderboardResults? in
             if usesPreviewStore {
                 return GameCenterLeaderboardResults(identifier: identifier, entries: [
                     GameCenterLeaderboardEntry(rank: 1, score: score, formattedScore: String(score),
@@ -76,7 +95,7 @@ public final class GameCenterLeaderboards {
                 ], totalPlayerCount: 1)
             }
             try await backend.submit(score, identifier, scoreContext, operation.player)
-            return nil
+            return Optional<GameCenterLeaderboardResults>.none
         } publish: { value in
             if self.usesPreviewStore, let candidate = value?.entries.first,
                self.previewScores[identifier].map({ candidate.score > $0.score }) ?? true {
@@ -92,7 +111,7 @@ public final class GameCenterLeaderboards {
     public func entries(for identifier: String, range: ClosedRange<Int> = 1...25) async throws -> GameCenterLeaderboardResults {
         try validateGameCenterIdentifier(identifier)
         let nativeRange = try Self.nativeRange(lower: range.lowerBound, upper: range.upperBound)
-        let value = try await perform { [usesPreviewStore, backend] operation, previewScores in
+        let value = try await perform { [usesPreviewStore, backend] operation, previewScores -> GameCenterLeaderboardResults in
             if usesPreviewStore {
                 let local = previewScores[identifier]
                 return GameCenterLeaderboardResults(identifier: identifier,
@@ -103,14 +122,33 @@ public final class GameCenterLeaderboards {
         } publish: { value in
             self.results = value
         } validate: { value in
-            guard let value else { throw GameCenterServiceError.invalidData }
             try Self.validate(value, identifier: identifier, range: range)
             if let local = value.localPlayerEntry, local.player.id != self.owner?.player.id {
                 throw GameCenterServiceError.invalidData
             }
         }
-        guard let value else { throw GameCenterServiceError.invalidData }
         return value
+    }
+
+    /// Discovers all configured classic and recurring leaderboards. Preview
+    /// discovers only boards submitted to this instance. No sign-in or UI starts.
+    @discardableResult
+    public func loadCatalog() async throws -> [GameCenterLeaderboardDefinition] {
+        try await perform { [usesPreviewStore, backend] operation, scores in
+            if usesPreviewStore {
+                return scores.keys.sorted().map { GameCenterLeaderboardDefinition(identifier: $0) }
+            }
+            return try await backend.catalog(operation.player)
+        } publish: { self.definitions = $0 } validate: { values in
+            var seen = Set<String>()
+            for value in values {
+                do {
+                    try validateGameCenterIdentifier(value.identifier)
+                    if let group = value.groupIdentifier { try validateGameCenterIdentifier(group) }
+                } catch { throw GameCenterServiceError.invalidData }
+                guard seen.insert(value.identifier).inserted else { throw GameCenterServiceError.invalidData }
+            }
+        }
     }
 
     /// The upper bound is exclusive. Empty ranges are rejected.
@@ -124,7 +162,7 @@ public final class GameCenterLeaderboards {
         let cancel = cancelPending
         cancelPending = nil
         cancel?()
-        owner = nil; results = nil; previewScores = [:]
+        owner = nil; results = nil; definitions = []; previewScores = [:]
     }
 
     private func synchronizeIdentity() {
@@ -162,9 +200,9 @@ public final class GameCenterLeaderboards {
         catch { throw GameCenterServiceError.invalidData }
     }
 
-    private func perform(_ work: @escaping @MainActor (GameCenterServiceContext.Operation, [String: GameCenterLeaderboardEntry]) async throws -> GameCenterLeaderboardResults?,
-                         publish: @MainActor (GameCenterLeaderboardResults?) -> Void,
-                         validate: @MainActor (GameCenterLeaderboardResults?) throws -> Void = { _ in }) async throws -> GameCenterLeaderboardResults? {
+    private func perform<Value: Sendable>(_ work: @escaping @MainActor (GameCenterServiceContext.Operation, [String: GameCenterLeaderboardEntry]) async throws -> Value,
+                         publish: @MainActor (Value) -> Void,
+                         validate: @MainActor (Value) throws -> Void = { _ in }) async throws -> Value {
         synchronizeIdentity()
         let operation: GameCenterServiceContext.Operation
         do { operation = try context.begin() } catch { throw gameCenterServiceFailure(error) }
@@ -172,7 +210,7 @@ public final class GameCenterLeaderboards {
         owner = operation
         let token = UUID()
         active = token
-        let request = GameCenterProgressRequest<GameCenterLeaderboardResults?>()
+        let request = GameCenterProgressRequest<Value>()
         cancelPending = { request.cancel() }
         defer { if active == token { active = nil; cancelPending = nil } }
         do {
@@ -198,6 +236,8 @@ struct GameCenterLeaderboardsBackend {
     var submit: @MainActor (Int, String, UInt64, NetworkPeer) async throws -> Void
     var entries: @MainActor (String, NSRange, NetworkPeer) async throws -> GameCenterLeaderboardResults
 
+    var catalog: @MainActor (NetworkPeer) async throws -> [GameCenterLeaderboardDefinition] = { _ in [] }
+
     static var native: Self {
         Self(submit: { score, identifier, context, player in
             try checkPlayer(player)
@@ -213,6 +253,13 @@ struct GameCenterLeaderboardsBackend {
             let (local, entries, count) = try await leaderboard.loadEntries(for: .global, timeScope: .allTime, range: range)
             return GameCenterLeaderboardResults(identifier: identifier, title: leaderboard.title,
                 entries: entries.map(snapshot), localPlayerEntry: local.map(snapshot), totalPlayerCount: count)
+        }, catalog: { player in
+            try checkPlayer(player)
+            let values = try await GKLeaderboard.loadLeaderboards(IDs: nil)
+            try Task.checkCancellation()
+            try checkPlayer(player)
+            return values.map { .init(identifier: $0.baseLeaderboardID, title: $0.title,
+                                      groupIdentifier: $0.groupIdentifier, isRecurring: $0.type == .recurring) }
         })
     }
 

@@ -11,24 +11,44 @@
 		09C8F6C8DC0726311787AAD0 /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = 479B217E74F1B114D79CF3E6 /* SpriteUI */; };
 		2378B1A57E474EAFB83D353D /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		2868EB745CEDDEBE7CB6C8D7 /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
+		29303DE52DE618A13656CBAA /* GameCenterSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */; };
 		5B7E2674F51F34C1068F5636 /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = B3E1ECF461D0900F8AF59846 /* SpriteUI */; };
+		66538B7F4879EA744B2F5168 /* RemoteFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5137F4148997A1D20B7D50 /* RemoteFocusTests.swift */; };
 		8CBA60C67EABF4507719E1BA /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
+		98E621200586AA629C57F929 /* GameCenterSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */; };
 		A2687DFB7D21724E2D81F54D /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = CB73B2FA435627816350A99C /* SpriteUI */; };
 		B5D82BC02C96C079872470BE /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = C2176B9505B6E3612CD44441 /* SpriteUI */; };
 		BB8FA4013DD78A53C0E89BDE /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		C1158FC5A118BB1FDC0A6E67 /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
+		C1FA4847705E6C48EA7F78C8 /* SpriteUIGameCenter in Frameworks */ = {isa = PBXBuildFile; productRef = 040AEC99629F0CB73D4C2152 /* SpriteUIGameCenter */; };
 		D1BC7E678B7C89763651614B /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = 155D70E1D6D409D92ABDF120 /* SpriteUI */; };
 		EE9FFD24E3D1AE2EB21BD854 /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = C33B7F6A94951EF8362C5B0A /* SpriteUI */; };
+		FCC76B49F293216E69AAA8CA /* SpriteUIGameCenter in Frameworks */ = {isa = PBXBuildFile; productRef = 9850445FBBADC87B404DDD56 /* SpriteUIGameCenter */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		D317B3B63F6E5630FB37EC3C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C9D3EE744A0E421CD0D0EA32 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BA8177F4405E6E0B7DCB9CD6;
+			remoteInfo = SpriteUITV;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0515859883A1653F887471BD /* SpriteUIVision.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUIVision.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F5137F4148997A1D20B7D50 /* RemoteFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFocusTests.swift; sourceTree = "<group>"; };
+		11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterSupportApp.swift; sourceTree = "<group>"; };
+		35EE63878A7ADEDF00A3A4E3 /* SpriteUITVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpriteUITVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		492372178580881711FFC1E6 /* PlatformSupportApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformSupportApp.swift; sourceTree = "<group>"; };
 		585A2F0C357766CED2330725 /* SpriteUIPad.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUIPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		62DF7DEEE326ECDAFBDC286A /* swiftui-ecs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "swiftui-ecs"; path = ../..; sourceTree = SOURCE_ROOT; };
 		8DDAE25F6054BB3CCE48100A /* SpriteUIPhone.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUIPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		93FB5630F8938E5866A31002 /* SpriteUITV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUITV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2D39C94440C024B20094A73 /* SpriteUIWatchGameCenter.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpriteUIWatchGameCenter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B4009CA01C356AC7E32C631C /* SpriteUIMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpriteUIMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CDAE458422F0F61C4EDE4B40 /* SpriteUITVGameCenter.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUITVGameCenter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEABFD17380C2DD9560D7779 /* SpriteUIWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpriteUIWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -57,11 +77,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7EB78A19A3394E9A52B7A36B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FCC76B49F293216E69AAA8CA /* SpriteUIGameCenter in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		93D7BD759B6460849139A8B7 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				EE9FFD24E3D1AE2EB21BD854 /* SpriteUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA67535D2C0DD55C94C5E7A1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1FA4847705E6C48EA7F78C8 /* SpriteUIGameCenter in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -92,13 +128,31 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		3E97CF2C503BAB05BD04657E /* TVTests */ = {
+			isa = PBXGroup;
+			children = (
+				0F5137F4148997A1D20B7D50 /* RemoteFocusTests.swift */,
+			);
+			path = TVTests;
+			sourceTree = "<group>";
+		};
 		93A389C22EC4CEC648EA60C3 = {
 			isa = PBXGroup;
 			children = (
 				DE23953A686BE692AA2F05AC /* App */,
 				1CE3659A6EF73B92890183BB /* Packages */,
+				B86D559A17D44252B370D816 /* ServicesApp */,
+				3E97CF2C503BAB05BD04657E /* TVTests */,
 				F88E8F2BCE86EA77750A3B52 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		B86D559A17D44252B370D816 /* ServicesApp */ = {
+			isa = PBXGroup;
+			children = (
+				11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */,
+			);
+			path = ServicesApp;
 			sourceTree = "<group>";
 		};
 		DE23953A686BE692AA2F05AC /* App */ = {
@@ -116,8 +170,11 @@
 				585A2F0C357766CED2330725 /* SpriteUIPad.app */,
 				8DDAE25F6054BB3CCE48100A /* SpriteUIPhone.app */,
 				93FB5630F8938E5866A31002 /* SpriteUITV.app */,
+				CDAE458422F0F61C4EDE4B40 /* SpriteUITVGameCenter.app */,
+				35EE63878A7ADEDF00A3A4E3 /* SpriteUITVUITests.xctest */,
 				0515859883A1653F887471BD /* SpriteUIVision.app */,
 				CEABFD17380C2DD9560D7779 /* SpriteUIWatch.app */,
+				A2D39C94440C024B20094A73 /* SpriteUIWatchGameCenter.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -125,6 +182,25 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		046616B11B2E8248E10D901F /* SpriteUITVGameCenter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A7A24C1152287D47638095D1 /* Build configuration list for PBXNativeTarget "SpriteUITVGameCenter" */;
+			buildPhases = (
+				C0818E15D5AC439BBC43B863 /* Sources */,
+				EA67535D2C0DD55C94C5E7A1 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpriteUITVGameCenter;
+			packageProductDependencies = (
+				040AEC99629F0CB73D4C2152 /* SpriteUIGameCenter */,
+			);
+			productName = SpriteUITVGameCenter;
+			productReference = CDAE458422F0F61C4EDE4B40 /* SpriteUITVGameCenter.app */;
+			productType = "com.apple.product-type.application";
+		};
 		153C1572FE40CB26E5F0F020 /* SpriteUIVision */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = EB037A29468CBEF540312094 /* Build configuration list for PBXNativeTarget "SpriteUIVision" */;
@@ -142,6 +218,43 @@
 			);
 			productName = SpriteUIVision;
 			productReference = 0515859883A1653F887471BD /* SpriteUIVision.app */;
+			productType = "com.apple.product-type.application";
+		};
+		3FF407EE404E54831B2CC938 /* SpriteUITVUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3A94F614CDDE0AB06B5F9F5A /* Build configuration list for PBXNativeTarget "SpriteUITVUITests" */;
+			buildPhases = (
+				C96CC2ADDF06A8B35B719303 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				038D7383AE1FC33D4234C104 /* PBXTargetDependency */,
+			);
+			name = SpriteUITVUITests;
+			packageProductDependencies = (
+			);
+			productName = SpriteUITVUITests;
+			productReference = 35EE63878A7ADEDF00A3A4E3 /* SpriteUITVUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4733D689C3C447BA88B5F913 /* SpriteUIWatchGameCenter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F2B0054FD9C54A22B5746E81 /* Build configuration list for PBXNativeTarget "SpriteUIWatchGameCenter" */;
+			buildPhases = (
+				AA351BBF3DA6FD1293535B42 /* Sources */,
+				7EB78A19A3394E9A52B7A36B /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpriteUIWatchGameCenter;
+			packageProductDependencies = (
+				9850445FBBADC87B404DDD56 /* SpriteUIGameCenter */,
+			);
+			productName = SpriteUIWatchGameCenter;
+			productReference = A2D39C94440C024B20094A73 /* SpriteUIWatchGameCenter.app */;
 			productType = "com.apple.product-type.application";
 		};
 		4AE2759A93C104F3E9692963 /* SpriteUIPhone */ = {
@@ -247,6 +360,11 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					3FF407EE404E54831B2CC938 = {
+						TestTargetID = BA8177F4405E6E0B7DCB9CD6;
+					};
+				};
 			};
 			buildConfigurationList = BE819A2F1975282E3017DA5E /* Build configuration list for PBXProject "PlatformSupport" */;
 			compatibilityVersion = "Xcode 14.0";
@@ -269,8 +387,11 @@
 				E294612219F6AF7A7F510FD8 /* SpriteUIPad */,
 				4AE2759A93C104F3E9692963 /* SpriteUIPhone */,
 				BA8177F4405E6E0B7DCB9CD6 /* SpriteUITV */,
+				046616B11B2E8248E10D901F /* SpriteUITVGameCenter */,
+				3FF407EE404E54831B2CC938 /* SpriteUITVUITests */,
 				153C1572FE40CB26E5F0F020 /* SpriteUIVision */,
 				664AB1DB02B2110865F7F792 /* SpriteUIWatch */,
+				4733D689C3C447BA88B5F913 /* SpriteUIWatchGameCenter */,
 			);
 		};
 /* End PBXProject section */
@@ -300,6 +421,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA351BBF3DA6FD1293535B42 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				98E621200586AA629C57F929 /* GameCenterSupportApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		B4C6846F94AB18232DCFE163 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -316,6 +445,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0818E15D5AC439BBC43B863 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				29303DE52DE618A13656CBAA /* GameCenterSupportApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C96CC2ADDF06A8B35B719303 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				66538B7F4879EA744B2F5168 /* RemoteFocusTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CBDAABFF56F91B11531CACDE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -326,7 +471,30 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		038D7383AE1FC33D4234C104 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BA8177F4405E6E0B7DCB9CD6 /* SpriteUITV */;
+			targetProxy = D317B3B63F6E5630FB37EC3C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		07196E271D403852098BEAFF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUITVGameCenter;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
 		0B57D7F762CA026869520A19 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -341,6 +509,19 @@
 				TARGETED_DEVICE_FAMILY = 7;
 			};
 			name = Debug;
+		};
+		13B20AA0C1823B5AB4F1EAC8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUIWatchGameCenter;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
 		};
 		14F66A01F5249397869617CE /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -563,6 +744,19 @@
 			};
 			name = Debug;
 		};
+		916D40121902852D8FA3DA07 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_WKApplication = YES;
+				INFOPLIST_KEY_WKWatchOnly = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUIWatchGameCenter;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
 		C1DBA60C0206C1B8150849D3 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -640,9 +834,65 @@
 			};
 			name = Release;
 		};
+		D334DE2D7E5C5B35FFA3D3A2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUITVGameCenter;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		D624475443CE30A952E9C616 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUITVUITests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = SpriteUITV;
+			};
+			name = Release;
+		};
+		F19A0EEC1D2DB9244083E598 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUITVUITests;
+				SDKROOT = appletvos;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = SpriteUITV;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		3A94F614CDDE0AB06B5F9F5A /* Build configuration list for PBXNativeTarget "SpriteUITVUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F19A0EEC1D2DB9244083E598 /* Debug */,
+				D624475443CE30A952E9C616 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		546F26EB6D2A3D5C816ACBCF /* Build configuration list for PBXNativeTarget "SpriteUIWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -666,6 +916,15 @@
 			buildConfigurations = (
 				828E352989E9A74FF2AFA59B /* Debug */,
 				767CA0317B07EA65D1204F19 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A7A24C1152287D47638095D1 /* Build configuration list for PBXNativeTarget "SpriteUITVGameCenter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07196E271D403852098BEAFF /* Debug */,
+				D334DE2D7E5C5B35FFA3D3A2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -706,6 +965,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		F2B0054FD9C54A22B5746E81 /* Build configuration list for PBXNativeTarget "SpriteUIWatchGameCenter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				916D40121902852D8FA3DA07 /* Debug */,
+				13B20AA0C1823B5AB4F1EAC8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -716,6 +984,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		040AEC99629F0CB73D4C2152 /* SpriteUIGameCenter */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpriteUIGameCenter;
+		};
 		155D70E1D6D409D92ABDF120 /* SpriteUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpriteUI;
@@ -723,6 +995,10 @@
 		479B217E74F1B114D79CF3E6 /* SpriteUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpriteUI;
+		};
+		9850445FBBADC87B404DDD56 /* SpriteUIGameCenter */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpriteUIGameCenter;
 		};
 		B3E1ECF461D0900F8AF59846 /* SpriteUI */ = {
 			isa = XCSwiftPackageProductDependency;

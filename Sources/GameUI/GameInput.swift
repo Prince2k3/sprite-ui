@@ -258,8 +258,16 @@ final class GameInputSession {
     }
 
     func refresh() {
+#if os(tvOS)
+        availability.focused = host?.nativeView?.ownsInputFocus == true
+#endif
         // Stop and reject feedback before cancellation callbacks can request it.
-        let acceptsInput = availability.acceptsInput && host?.levelInputBlocked != true
+        var acceptsInput = availability.acceptsInput && host?.levelInputBlocked != true
+#if os(tvOS)
+        // Native focus owns navigation and Select; polled gameplay bindings
+        // must not also act on the same remote press.
+        acceptsInput = acceptsInput && host?.nativeView?.entityFocus?.ownsNativeFocus != true
+#endif
         if !acceptsInput { controllers.suspend() }
         router.setActive(acceptsInput)
         if !router.isActive { controllers.suspend() }
@@ -340,8 +348,10 @@ private struct GameInputModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+#if !os(tvOS)
             .focusable(isActive)
             .focused($focused)
+#endif
             .onKeyPress(phases: .all) { press in
                 session.refresh()
                 let shortcut = !press.modifiers.intersection([.command, .control, .option]).isEmpty
@@ -358,8 +368,12 @@ private struct GameInputModifier: ViewModifier {
                 session.availability.visible = true
                 session.availability.scopeActive = isActive
                 session.availability.sceneActive = scenePhase == .active
+#if os(tvOS)
+                session.requestFocus = { session.host?.nativeView?.setNeedsFocusUpdate() }
+#else
                 session.requestFocus = { focused = true }
                 if isActive { focused = true }
+#endif
                 session.start()
                 session.bind(session.host.map { [GameHostReference(id: $0.inputHostID, host: $0)] } ?? [])
             }

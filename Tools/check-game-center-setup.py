@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only local Game Center setup checks for an iOS or macOS .app bundle.
+"""Read-only local Game Center setup checks for an Apple-platform .app bundle.
 
 Exit 0 means local checks passed, 1 means a local validation error, and 2 means
 invalid CLI arguments. App Store Connect state always requires manual review.
@@ -115,6 +115,20 @@ def check_bundle(bundle, *, entitlements_file=None, expected_bundle_id=None,
         error("info_plist", f"Cannot read {info_path}: {failure}. Rebuild the app with a valid Info.plist dictionary.")
         info = {}
 
+    native_platform = str(info.get("DTPlatformName", "")).lower()
+    supported = info.get("CFBundleSupportedPlatforms", [])
+    if not isinstance(supported, list):
+        supported = []
+    names = {str(name).lower() for name in supported} | {native_platform}
+    if names & {"appletvos", "appletvsimulator"}:
+        report["platform"] = "tvos"
+    elif names & {"watchos", "watchsimulator"}:
+        report["platform"] = "watchos"
+    elif names & {"xros", "xrsimulator"}:
+        report["platform"] = "visionos"
+    elif info.get("UIDeviceFamily") == [2]:
+        report["platform"] = "catalyst" if mac_layout else "ipados"
+
     bundle_id = info.get("CFBundleIdentifier")
     if (not isinstance(bundle_id, str)
             or re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle_id) is None):
@@ -179,7 +193,7 @@ def check_bundle(bundle, *, entitlements_file=None, expected_bundle_id=None,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", type=Path, help="Built iOS or macOS .app bundle (read only).")
+    parser.add_argument("app", type=Path, help="Built Apple-platform .app bundle (read only).")
     parser.add_argument("--json", action="store_true", help="Emit one JSON report; exit status still reflects local errors.")
     parser.add_argument("--bundle-id", "--expected-bundle-id", dest="expected_bundle_id",
                         help="Expected CFBundleIdentifier, compared exactly against Info.plist.")

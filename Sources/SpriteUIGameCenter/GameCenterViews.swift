@@ -20,7 +20,7 @@ public struct GameCenterAuthenticationView: View {
                 authenticationContent
             }
             #else
-            authenticationContent
+            ScrollView { authenticationContent }
             #endif
         }
         .onDisappear { multiplayer.cancelAuthentication() }
@@ -31,7 +31,7 @@ public struct GameCenterAuthenticationView: View {
             Text("Game Center").font(.headline)
             switch multiplayer.authenticationState {
             case .unauthenticated:
-                Text("Sign in to play multiplayer games.")
+                Text("Sign in to use your Game Center account.")
                 Button("Sign In") { multiplayer.authenticate() }
             case .authenticating:
                 ProgressView("Signing in…")
@@ -106,8 +106,10 @@ public struct GameCenterMatchmakingView: View {
                     Button("Accept Invitation") { perform { try multiplayer.acceptPendingInvite() } }
                     Button("Decline Invitation") { multiplayer.declinePendingInvite() }
                 }
-                Button("Find Match") { perform { try multiplayer.findMatch(request) } }
-                    .disabled(multiplayer.authenticationState != .authenticated)
+                Button(GameCenterCapabilities.current.supportsRealTimeMatches ? "Find Match" : "Real-time unavailable on watchOS") {
+                    perform { try multiplayer.findMatch(request) }
+                }
+                    .disabled(!GameCenterCapabilities.current.supportsRealTimeMatches || multiplayer.authenticationState != .authenticated)
                 if multiplayer.authenticationState != .authenticated { Text("Sign in to Game Center first.") }
             case .matchmaking:
                 ProgressView("Finding players…")

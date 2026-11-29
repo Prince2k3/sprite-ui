@@ -24,6 +24,7 @@ import SwiftUI
                         Text(definition.title).font(.headline)
                         if let details = definition.details { Text(details).font(.caption) }
                         Button("Open activity options") { services.present(.activityDefinition(definition.id)) }
+                            .disabled(!services.isPreview && !services.capabilities.supportsNativeSocialDashboard)
                     }
                 }
                 if !services.activities.pendingRequests.isEmpty { Text("An activity is waiting. Return to the game to continue.").font(.footnote) }
@@ -53,13 +54,17 @@ import SwiftUI
                         catch { if !Task.isCancelled { self.error = error.localizedDescription } }
                     }
                 }.disabled(services.challenges.isLoading)
-                Button("Browse Game Center challenges") { services.present(.challengeOverview) }
+                Button(services.capabilities.supportsNativeSocialDashboard ? "Browse Game Center challenges" : "Native challenge UI unavailable") {
+                    services.present(.challengeOverview)
+                }
+                .disabled(!services.isPreview && !services.capabilities.supportsNativeSocialDashboard)
                 ForEach(services.challenges.definitions) { definition in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(definition.title).font(.headline)
                         if let details = definition.details { Text(details).font(.caption) }
                         Text(definition.isRepeatable ? "Repeatable challenge" : "One attempt per challenge").font(.caption)
                         Button("Create challenge") { services.present(.challengeDefinition(definition.id)) }
+                            .disabled(!services.isPreview && !services.capabilities.supportsNativeSocialDashboard)
                     }
                 }
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }

@@ -59,3 +59,38 @@ targets:
       base:
         INFOPLIST_KEY_WKApplication: YES
         INFOPLIST_KEY_WKWatchOnly: YES
+  SpriteUITVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [TVTests]
+    dependencies:
+      - target: SpriteUITV
+    settings:
+      base:
+        TEST_TARGET_NAME: SpriteUITV
+  SpriteUIWatchGameCenter:
+    type: application
+    platform: watchOS
+    sources: [ServicesApp]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUIGameCenter
+    settings:
+      base:
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: YES
+  SpriteUITVGameCenter:
+    type: application
+    platform: tvOS
+    sources: [ServicesApp]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUIGameCenter
+
+schemes:
+  SpriteUITV:
+    build:
+      targets:
+        SpriteUITV: all
+    test:
+      targets: [SpriteUITVUITests]

@@ -7,11 +7,14 @@ import Observation
 public struct GameCenterAchievement: Identifiable, Hashable, Sendable {
     public var id: String { identifier }
     public let identifier: String
+    /// Localized configured title, when metadata has been loaded.
+    public let title: String?
     public let percentComplete: Double
     public let lastReportedDate: Date?
 
-    public init(identifier: String, percentComplete: Double, lastReportedDate: Date? = nil) {
+    public init(identifier: String, percentComplete: Double, lastReportedDate: Date? = nil, title: String? = nil) {
         self.identifier = identifier
+        self.title = title
         self.percentComplete = percentComplete
         self.lastReportedDate = lastReportedDate
     }
@@ -49,8 +52,9 @@ public final class GameCenterAchievements {
         self.usesPreviewStore = usesPreviewStore
     }
 
-    /// Loads started/completed achievements, sorted by identifier. Descriptions
-    /// of achievements with no progress are presented by the native dashboard.
+    /// Loads progress and localized titles, sorted by identifier. Visible
+    /// configured achievements with no progress have zero percent completion.
+    /// Hidden achievements remain hidden until the player makes progress.
     @discardableResult
     public func load() async throws -> [GameCenterAchievement] {
         try await perform { [usesPreviewStore, backend] operation, known in
@@ -72,7 +76,7 @@ public final class GameCenterAchievements {
                 try await backend.report(identifier, progress, progress == 100, operation.player)
             }
             return [GameCenterAchievement(identifier: identifier, percentComplete: progress,
-                                          lastReportedDate: usesPreviewStore ? nil : Date())]
+                                          lastReportedDate: usesPreviewStore ? nil : Date(), title: known?.title)]
         }
     }
 
@@ -131,8 +135,11 @@ public final class GameCenterAchievements {
                       value.lastReportedDate.map({ $0.timeIntervalSinceReferenceDate.isFinite }) ?? true else {
                     throw GameCenterServiceError.invalidData
                 }
-                if let old = merged[value.identifier], old.percentComplete >= value.percentComplete { continue }
-                merged[value.identifier] = value
+                let old = merged[value.identifier]
+                let progress = old.map { $0.percentComplete >= value.percentComplete ? $0 : value } ?? value
+                merged[value.identifier] = GameCenterAchievement(identifier: value.identifier,
+                    percentComplete: progress.percentComplete, lastReportedDate: progress.lastReportedDate,
+                    title: value.title ?? old?.title)
             }
             snapshots = merged.values.sorted { $0.identifier < $1.identifier }
             return snapshots
@@ -150,12 +157,33 @@ struct GameCenterAchievementsBackend {
     var report: @MainActor (String, Double, Bool, NetworkPeer) async throws -> Void
 
     static var native: Self {
-        Self(load: { _ in
+        Self(load: { player in
             let values = try await GKAchievement.loadAchievements()
-            return values.map {
-                GameCenterAchievement(identifier: $0.identifier, percentComplete: $0.percentComplete,
-                                             lastReportedDate: $0.lastReportedDate)
+            try Task.checkCancellation()
+            let descriptions = try await GKAchievementDescription.loadAchievementDescriptions()
+            try Task.checkCancellation()
+            guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.spriteUIPlayerID == player.id.rawValue else {
+                throw GameCenterServiceError.accountChanged
             }
+            // Reject malformed/duplicate SDK identifiers before constructing dictionaries.
+            guard Set(values.map(\.identifier)).count == values.count else { throw GameCenterServiceError.invalidData }
+            var progress = Dictionary(uniqueKeysWithValues: values.map {
+                ($0.identifier, GameCenterAchievement(identifier: $0.identifier, percentComplete: $0.percentComplete,
+                                                      lastReportedDate: $0.lastReportedDate))
+            })
+            var seen = Set<String>()
+            for description in descriptions {
+                let id = description.identifier
+                guard seen.insert(id).inserted else { throw GameCenterServiceError.invalidData }
+                let old = progress[id]
+                guard !description.isHidden || (old?.percentComplete ?? 0) > 0 else {
+                    progress[id] = nil
+                    continue
+                }
+                progress[id] = .init(identifier: id, percentComplete: old?.percentComplete ?? 0,
+                                    lastReportedDate: old?.lastReportedDate, title: description.title)
+            }
+            return Array(progress.values)
         }, report: { identifier, progress, banner, player in
             guard GKLocalPlayer.local.isAuthenticated, GKLocalPlayer.local.spriteUIPlayerID == player.id.rawValue else {
                 throw GameCenterServiceError.accountChanged

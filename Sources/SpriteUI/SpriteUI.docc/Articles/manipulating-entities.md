@@ -6,7 +6,7 @@ In a puzzle, the player may need to drag a token, turn it, and resize it to fit 
 
 Add ``SpriteUI/InputTargetComponent`` so the token can be picked and ``SpriteUI/ManipulationComponent`` so it accepts transform changes. ``SpriteUI/GameView`` installs the gestures on its game surface; this approach needs no `.gesture` modifier.
 
-On iOS, use pan, pinch, and rotation. On macOS, use pointer dragging and trackpad magnification and rotation. The buttons in this example offer another way to rotate and scale.
+On iOS, use pan, pinch, and rotation. On macOS, use pointer dragging and trackpad magnification and rotation. On watchOS, a one-finger drag translates the token; tap and targeted drag observers also work. Use `TapGesture` rather than the unavailable `SpatialTapGesture` there. WatchOS has no multi-touch pinch or rotation gesture; the buttons in this example offer another way to rotate and scale through the same manipulation rules. On tvOS, select entities with native focus and `InputEvents.Activated`, then use controls or manipulation sessions to change their poses.
 
 The scene owner keeps the token, renderer, and event subscriptions together. Status text follows the interaction, while the buttons begin and finish short manipulation sessions.
 

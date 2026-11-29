@@ -9,6 +9,34 @@ type: permanent
 
 # Changelog
 
+## 0.5.2 — 2026-11-28
+
+- Add automatic tvOS directional entity focus and Select activation in `GameView`,
+  with `InputEvents.FocusChanged` and `InputEvents.Activated`.
+- Group inherited remote-focus targets under their parent; explicit descendant components
+  override that policy. Add `isFocusEnabled` to opt out while preserving pointer
+  targeting on supported platforms.
+- Cancel held Select on pause, removal, and backgrounding; suppress native
+  GameController action routing while an entity owns focus to avoid double input.
+- Add a Siri Remote grid to the platform sample and document focus geometry limits.
+  Direct touch adapters remain unavailable on tvOS; remote events provide entity input.
+- Add watchOS targeted TapGesture and DragGesture support, with automatic
+  one-finger translation through ManipulationComponent. Native multi-touch
+  rotation and scale remain unavailable; controls can use manipulation sessions.
+
+- Make Game Center feature availability explicit on TV and Watch, and provide
+  compact Watch achievement/leaderboard screens backed by the existing service
+  APIs. TV retains its native dashboard and real-time matchmaking.
+- Add account-free TV/Watch service preview apps and recognize their bundle
+  platforms in the Game Center setup checker. Live Apple-service verification
+  remains separate from preview and SDK checks.
+
+Verification: all seven consumer destinations and the standalone TV/Watch service
+apps build. The full Swift suite passes 1,735 tests; 97 tooling tests pass. Two
+native tvOS remote UI tests pass. Watch tap/drag and TV/Watch local Game Center
+screens were exercised in simulators. All 61 tutorial stages and 104 guide
+examples compile, and DocC builds with warnings treated as errors.
+
 ## 0.5.1 — 2026-11-28
 
 - Add iPadOS, Mac Catalyst, tvOS, visionOS, and watchOS deployment support alongside

@@ -45,6 +45,8 @@ public final class GameCenterServices {
     public private(set) var lastError: GameCenterServiceError?
     public private(set) var matchRequest = GameCenterMatchRequest()
     public var isPreview: Bool { context.isPreview }
+    /// Native support, independent of preview mode or account state.
+    public var capabilities: GameCenterCapabilities { .current }
     public var isAuthenticated: Bool { isPreview || multiplayer.authenticationState == .authenticated }
     public var localPlayer: NetworkPeer? {
         if case .preview(let player) = mode { return player }
@@ -94,24 +96,9 @@ public final class GameCenterServices {
     /// presents sign-in, then continues to the originally requested destination.
     public func present(_ destination: GameCenterDestination) {
         lastError = nil
-        #if os(watchOS)
-        if !isPreview {
-            switch destination {
-            case .matchmaking, .achievements, .leaderboards, .leaderboard, .activityDefinition, .challengeOverview, .challengeDefinition:
-                lastError = .unavailable; return
-            default: break
-            }
+        guard isPreview || capabilities.route(for: destination) != .unavailable else {
+            lastError = .unavailable; return
         }
-        #endif
-        #if os(tvOS) || os(visionOS)
-        if !isPreview {
-            switch destination {
-            case .activityDefinition, .challengeOverview, .challengeDefinition:
-                lastError = .unavailable; return
-            default: break
-            }
-        }
-        #endif
         if destination == .matchmaking, party.isActive { lastError = .operationInProgress; return }
         switch destination {
         case .activities, .activityDefinition:

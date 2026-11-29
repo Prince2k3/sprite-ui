@@ -137,6 +137,12 @@ extension GameHost {
         defer { isCancellingInputs = false }
         for contact in inputContacts.values { contact.cancelled = true }
         inputContacts.removeAll()
+#if os(watchOS)
+        watchPresentation.input?.cancel()
+#endif
+#if os(tvOS)
+        nativeView?.entityFocus?.cancel()
+#endif
 #if !os(watchOS) && !os(tvOS)
         manipulationInput?.cancel()
 #endif

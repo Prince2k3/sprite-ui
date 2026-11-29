@@ -16,6 +16,11 @@ public struct GameCenterTurnBasedMatchmakingView: View {
     }
 
     public var body: some View {
+        ScrollView { matchmakingContent }
+            .onDisappear { operation?.cancel() }
+    }
+
+    private var matchmakingContent: some View {
         VStack(spacing: 16) {
             Text("Turn-Based Matches").font(.headline)
             if operation != nil {
@@ -27,7 +32,7 @@ public struct GameCenterTurnBasedMatchmakingView: View {
                     run { _ = try await service.list() }
                 }.disabled(service.isLoading)
                 if !service.matches.isEmpty {
-                    ScrollView {
+                    Group {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(service.matches) { match in
                                 Button {
@@ -40,7 +45,7 @@ public struct GameCenterTurnBasedMatchmakingView: View {
                                 }.disabled(service.isLoading)
                             }
                         }
-                    }.frame(maxHeight: 240)
+                    }
                 }
                 Button("Find Match") {
                     run { _ = try await service.findMatch(request) }
@@ -55,7 +60,6 @@ public struct GameCenterTurnBasedMatchmakingView: View {
             Button("Done") { dismiss() }
         }
         .padding()
-        .onDisappear { operation?.cancel() }
     }
 
     private func run(_ work: @escaping @MainActor () async throws -> Void) {

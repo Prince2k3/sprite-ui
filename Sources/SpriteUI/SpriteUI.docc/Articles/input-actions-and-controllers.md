@@ -213,13 +213,13 @@ Use `setContexts(_:)` to replace maps. Different maps cancel active actions; ide
 
 ## Release input when play stops
 
-Set `input.isEnabled = false` when a pause interface takes control. Pausing the world stops simulation but does not stop input callbacks. Use `cancelAll()` when leaving a session, or `cancel(device:)` when one device loses ownership.
+Set `input.isEnabled = false` when a pause interface takes control. Pausing the world stops simulation but does not stop action callbacks. Use `cancelAll()` when leaving a session, or `cancel(device:)` when one device loses ownership.
 
 After cancellation, held controls must return to neutral before acting again. For a stick, the binding's dead zone can count as neutral. After rebinding, neutral must satisfy both the old and current bindings. Re-enabling input should therefore be followed by release and a fresh press, rather than carrying a held control into the next screen.
 
 ## Connect hardware to the game surface
 
-Attach `.gameInput(input, isActive:)` directly to the intended `GameView`, or to a wrapper containing exactly one game view. Focus loss cancels hardware input. Set `isActive` false while another interface owns focus. ``SpriteUI/InputTargetComponent`` is for entity taps and drags; action bindings do not require it.
+Attach `.gameInput(input, isActive:)` directly to the intended `GameView`, or to a wrapper containing exactly one game view. Focus loss cancels hardware input. Set `isActive` false while another interface owns focus. ``SpriteUI/InputTargetComponent`` controls targeted gestures and tvOS entity focus; action bindings do not require it.
 
 Key bindings accept lowercase characters and names such as `space`, `escape`, `return`, `tab`, and the arrow directions. Pointer bindings represent buttons: 0 is primary and 1 is secondary. They do not supply pointer position.
 
@@ -228,6 +228,83 @@ For gamepads, add **Game Controllers** in the app target's **Signing & Capabilit
 For a custom adapter, `handles(control:)` identifies controls used by the current maps. `isNeutral(_:for:)` tests a sample against those bindings, but does not submit it or clear a cancellation gate. Feed actual samples through `setValue` or `setValues` on the main actor.
 
 For a complete movement scene, continue with <doc:controlling-a-player-with-input-actions>. When two players need separate controls, read <doc:player-input-sessions-and-feedback>.
+
+## Focus entities with the Siri Remote
+
+Starting in 0.5.2, tvOS `GameView` automatically presents
+enabled `InputTargetComponent` entities to the native focus engine. Siri Remote
+directions move focus; releasing Select on the still-focused target publishes
+`InputEvents.Activated`. This path needs no modifier or `.gameInput` controller.
+Direct entity tap, drag, and manipulation gesture adapters remain unavailable on
+tvOS; use remote events there instead. On watchOS, targeted `TapGesture` and
+`DragGesture` work, and `ManipulationComponent` supports automatic one-finger
+translation. Use controls or manipulation sessions for rotation and scale.
+
+Use `InputEvents.FocusChanged` to update the entity's appearance. Both event types
+include the entity and an optional `viewportID`; `FocusChanged` also includes
+`isFocused`. Retain the `EventSubscription` tokens, as in this complete view.
+The event API compiles on every platform; native remote delivery is tvOS-only.
+
+```swift
+import Observation
+import SpriteUI
+import SwiftUI
+
+@MainActor @Observable
+final class RemoteFocusSession {
+    let tile = Entity(name: "Play tile", components:
+        SpriteComponent(color: .cyan, size: [180, 100]),
+        InputTargetComponent())
+    var activations = 0
+    @ObservationIgnored private var subscriptions: [EventSubscription] = []
+
+    func install(in content: GameViewContent) {
+        content.add(tile)
+        subscriptions = [
+            content.subscribe(to: InputEvents.FocusChanged.self, on: tile) { [weak self] event in
+                guard let self else { return }
+                tile.components.set(SpriteComponent(
+                    color: event.isFocused ? .yellow : .cyan, size: [180, 100]))
+            },
+            content.subscribe(to: InputEvents.Activated.self, on: tile) { [weak self] _ in
+                self?.activations += 1
+            }
+        ]
+    }
+}
+
+@MainActor
+struct RemoteFocusView: View {
+    @State private var session = RemoteFocusSession()
+
+    var body: some View {
+        VStack {
+            GameView { content in session.install(in: content) }
+                .frame(height: 300)
+            Text("Activations: \(session.activations)")
+        }
+    }
+}
+```
+
+A parent's input component groups its eligible descendants into one focus item.
+A descendant with its own component overrides the inherited policy and can form
+a separate item. Set `isEnabled: false` to disable that target, or
+`isFocusEnabled: false` to opt out of focus while preserving pointer targeting
+on supported platforms. Entity names supply readable accessibility labels.
+
+Pause, target removal, and backgrounding cancel held Select input. A changed or
+disabled target cannot activate a replacement on release. While an entity owns
+native focus, native GameController action routing is suppressed so Select does
+not activate the UI and fire a game action together. Virtual action input remains
+available.
+
+Focus frames are conservative rectangles derived from presented geometry.
+Mask coverage uses bounded witness sampling, which can miss narrow visible
+fragments. Keep remote targets broad and separated, and check masked or clipped
+layouts on Apple TV. The platform sample exercises a two-row, three-column grid
+with per-entity counts and SwiftUI pause, reset, and disable controls; see
+<doc:apple-platforms>.
 
 ## See also
 

@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor @Observable
 final class WatchPresentationState {
     var isActive = false
+    @ObservationIgnored var input: WatchManipulationInput?
 }
 
 /// SpriteView owns the native frame loop. In particular, never call update(_:) or
@@ -18,12 +19,25 @@ struct WatchSceneHost: View {
     let debug: SceneDebugController?
     let surfaceRegions: [GameSurfaceGeometry.ReservedRegion]?
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.scenePhase) private var scenePhase
+    @GestureState private var hasContact = false
 
     var body: some View {
         let scale = displayScale
         let regions = surfaceRegions ?? []
         host.runUpdate(update)
         return SpriteView(scene: host.renderer, isPaused: !host.watchPresentation.isActive)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($hasContact) { _, active, _ in active = true }
+                    .onChanged { value in
+                        host.watchPresentation.input?.change(start: value.startLocation, location: value.location, sampleTime: value.time)
+                    }
+                    .onEnded { value in
+                        host.watchPresentation.input?.change(start: value.startLocation, location: value.location, sampleTime: value.time)
+                        host.watchPresentation.input?.finish()
+                    }
+            )
             .onGeometryChange(for: GameSurfaceGeometry.self) { geometry in
                 let insets = geometry.safeAreaInsets
                 return GameSurfaceGeometry(size: geometry.size, displayScale: scale,
@@ -34,11 +48,24 @@ struct WatchSceneHost: View {
                 host.updateSurfaceGeometry(geometry)
             }
             .onAppear { configure() }
+            .onChange(of: hasContact) { _, active in
+                if !active { host.watchPresentation.input?.finish(cancelled: true) }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { host.watchPresentation.input?.cancel() }
+            }
+            .onChange(of: host.watchPresentation.isActive) { _, active in
+                if !active { host.watchPresentation.input?.cancel() }
+            }
+            .onDisappear { host.watchPresentation.input?.finish(cancelled: true) }
             .onChange(of: debug.map(ObjectIdentifier.init)) { _, _ in configure() }
             .onChange(of: surfaceRegions) { _, _ in configure() }
     }
 
     private func configure() {
+        if host.watchPresentation.input == nil {
+            host.watchPresentation.input = WatchManipulationInput(host: host)
+        }
         host.surfaceRegions = surfaceRegions
         host.configureDebugController(debug)
     }

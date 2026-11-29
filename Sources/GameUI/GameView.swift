@@ -237,6 +237,7 @@ public struct GameView: View {
 @MainActor
 final class GameHost {
     let world = World()
+    lazy var entityFocus = EntityFocusSession(host: self)
     let surfaceState = GameSurfaceState()
     let hingeStore = GameHingeStore()
     var publishedHingeState: GameHingeState?
@@ -412,6 +413,21 @@ final class GameHost {
 /// An `SKView` that notes which entity a touch starts on, before SwiftUI's gestures see it.
 final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     weak var host: GameHost?
+#if os(tvOS)
+    var entityFocus: TVEntityFocus?
+    override var canBecomeFocused: Bool {
+        host?.nativeInputSession != nil && entityFocus?.hasTargets != true && host?.isPresentationActive == true
+    }
+    var ownsInputFocus: Bool {
+        guard let item = UIFocusSystem(for: self)?.focusedItem as? UIView else { return false }
+        return item === self || item.isDescendant(of: self)
+    }
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        entityFocus?.didUpdateFocus(context)
+        host?.nativeInputSession?.refresh()
+    }
+#endif
     private(set) var viewportRendering: ViewportRendering?
     private var hasLegacyFrame = false
     private var legacyFramePending = false
@@ -492,6 +508,9 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
         if host?.isPresentationActive != true || window == nil { host?.suspendPresentationSource() }
         viewportRendering?.setActive(host?.isPresentationActive == true && window != nil)
         viewportRendering?.synchronizeVisibility()
+#if os(tvOS)
+        entityFocus?.synchronize()
+#endif
     }
 
     func synchronizeRendering() { viewportRendering?.synchronizeGeometry() }
@@ -499,6 +518,9 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     func configureStatistics(_ enabled: Bool) { viewportRendering?.setShowsStatistics(enabled) }
 
     func stopTrackingInput() {
+#if os(tvOS)
+        entityFocus?.stop(); entityFocus = nil
+#endif
         stopHingeObservation()
 #if !os(tvOS)
         host?.manipulationInput?.detach()
@@ -574,12 +596,18 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
         updateViewportActivity()
         synchronizeSurfaceGeometry()
         viewportRendering?.synchronizeGeometry()
+#if os(tvOS)
+        entityFocus?.synchronize()
+#endif
     }
     private var contactObserver: GameInputRecognizer?
     override func didMoveToWindow() {
         super.didMoveToWindow()
         synchronizeSurfaceGeometry()
         updateViewportActivity()
+#if os(tvOS)
+        entityFocus?.synchronize()
+#endif
 #if !os(tvOS)
         host?.manipulationInput?.windowChanged()
 #endif
@@ -681,6 +709,9 @@ private func makeView(host: GameHost, debug: SceneDebugController?) -> SKView {
 #endif
     host.setDebugVisible(true)
     host.configureDebugController(debug)
+#if os(tvOS)
+    view.entityFocus = TVEntityFocus(view: view, host: host)
+#endif
     return view
 }
 

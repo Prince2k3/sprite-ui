@@ -113,6 +113,12 @@ public final class SpriteRenderer: SKScene {
     private var nextToken = 0
     /// Adds ``ContactEffectComponent`` effects as contacts are published.
     private var contactEffects: EventSubscription?
+    private var knownInputTargets: [Entity.ID: InputTargetComponent] = [:]
+    private var inputTargetRevisions: [Entity.ID: UInt64] = [:]
+    /// Detects target disable/re-enable and replacement even between presented frames.
+    @_spi(Backend) public func inputTargetRevision(of entity: Entity) -> UInt64? {
+        entity.world === world ? inputTargetRevisions[entity.id, default: 0] : nil
+    }
     var manipulationSessions: [UUID: ManipulationSession] = [:]
     var validatingManipulations = false
     var cancellingManipulations = false
@@ -841,6 +847,7 @@ extension SpriteRenderer: WorldObserver {
             apply(key, value: entity.component(forKey: key), of: entity, to: node, transaction: nil)
         }
         knownVisibility[entity.id] = entity.components[VisibilityComponent.self]
+        knownInputTargets[entity.id] = entity.components[InputTargetComponent.self]
         knownCameraVisibility[entity.id] = entity.components[CameraComponent.self].map { .init(mask: $0.cullingMask, active: $0.isActive) }
         updateBackgroundMembership(entity)
     }
@@ -857,6 +864,8 @@ extension SpriteRenderer: WorldObserver {
         knownVisibility[entity.id] = nil
         knownCameraVisibility[entity.id] = nil
         visibilityRevisions[entity.id] = nil
+        knownInputTargets[entity.id] = nil
+        inputTargetRevisions[entity.id] = nil
         var subtree: Set<Entity.ID> = []
         entity.visit { subtree.insert($0.id) }
         removePhysicsJoints(involving: subtree)
@@ -895,6 +904,13 @@ extension SpriteRenderer: WorldObserver {
         }
         restoreRenderVisibility()
         let key = ObjectIdentifier(componentType)
+        if componentType == InputTargetComponent.self {
+            let next = entity.components[InputTargetComponent.self]
+            if next != knownInputTargets[entity.id] {
+                inputTargetRevisions[entity.id, default: 0] &+= 1
+                knownInputTargets[entity.id] = next
+            }
+        }
         if componentType == ParallaxComponent.self || componentType == RepeatingBackgroundComponent.self {
             updateBackgroundMembership(entity)
         }

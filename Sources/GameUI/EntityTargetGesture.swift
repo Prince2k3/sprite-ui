@@ -3,7 +3,6 @@ import SpriteBackend
 import SpriteKit
 import SwiftUI
 
-@available(watchOS, unavailable, message: "Native entity-targeted gestures are unavailable on watchOS. Use SwiftUI controls and virtual input.")
 @available(tvOS, unavailable, message: "Native entity-targeted gestures are unavailable on tvOS. Use focus controls or gameInput.")
 extension Gesture {
     /// Targets the entity under this gesture's starting pointer. Attach to a
@@ -35,7 +34,6 @@ extension Gesture {
 /// own pointer, rather than looking up a process-wide last touch. Tap and drag
 /// values identify their starting location. Gestures without a starting location
 /// are delivered only when a single contact is unambiguous.
-@available(watchOS, unavailable, message: "Native entity-targeted gestures are unavailable on watchOS.")
 @available(tvOS, unavailable, message: "Native entity-targeted gestures are unavailable on tvOS.")
 public struct EntityTargetGesture<Base: Gesture>: Gesture {
     public typealias Value = EntityTargetValue<Base.Value>?
@@ -55,7 +53,6 @@ public struct EntityTargetGesture<Base: Gesture>: Gesture {
     }
 }
 
-@available(watchOS, unavailable)
 @available(tvOS, unavailable)
 extension EntityTargetGesture where Base.Value: Equatable {
     public func onChanged(_ action: @escaping @MainActor (EntityTargetValue<Base.Value>) -> Void) -> Self {
@@ -63,25 +60,24 @@ extension EntityTargetGesture where Base.Value: Equatable {
     }
 }
 
-@available(watchOS, unavailable)
 @available(tvOS, unavailable)
 extension View {
     public func gesture<Base: Gesture>(_ gesture: EntityTargetGesture<Base>, including mask: GestureMask = .all) -> some View {
-#if !os(watchOS) && !os(tvOS)
+#if !os(tvOS)
         modifier(TargetedGestureModifier(gesture: gesture, mask: mask, mode: .normal))
 #else
         self
 #endif
     }
     public func simultaneousGesture<Base: Gesture>(_ gesture: EntityTargetGesture<Base>, including mask: GestureMask = .all) -> some View {
-#if !os(watchOS) && !os(tvOS)
+#if !os(tvOS)
         modifier(TargetedGestureModifier(gesture: gesture, mask: mask, mode: .simultaneous))
 #else
         self
 #endif
     }
     public func highPriorityGesture<Base: Gesture>(_ gesture: EntityTargetGesture<Base>, including mask: GestureMask = .all) -> some View {
-#if !os(watchOS) && !os(tvOS)
+#if !os(tvOS)
         modifier(TargetedGestureModifier(gesture: gesture, mask: mask, mode: .highPriority))
 #else
         self
@@ -89,7 +85,7 @@ extension View {
     }
 }
 
-#if !os(watchOS) && !os(tvOS)
+#if !os(tvOS)
 @MainActor
 private struct TargetedGestureEvent<Value>: Equatable {
     let target: EntityTargetValue<Value>?
@@ -118,13 +114,7 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
     func body(content: Content) -> some View {
         let native = gesture.base.map { value -> TargetedGestureEvent<Base.Value> in
             MainActor.assumeIsolated {
-                var target: EntityTargetValue<Base.Value>?
-                if hosts.count == 1, let host = hosts.first?.host {
-                    let offset = CGPoint(x: host.viewFrame.minX - origin.x, y: host.viewFrame.minY - origin.y)
-                    let start = startPoint(value).map { CGPoint(x: $0.x - offset.x, y: $0.y - offset.y) }
-                    target = capture.resolve(value, start: start, host: host, resolver: gesture.resolve)
-                    target?.viewOffset = offset
-                }
+                let target = resolveTarget(value)
                 return TargetedGestureEvent(target: target, rawValue: value, equals: gesture.equals)
             }
         }.updating($isActive) { _, active, _ in active = true }
@@ -136,7 +126,11 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
         }.onEnded { event in
             MainActor.assumeIsolated {
                 defer { capture.end() }
-                if let target = event.target { for action in gesture.ended { action(target) } }
+                // TapGesture's Void mapping can be evaluated before the pointer
+                // is admitted. Resolve its target on completion, when the native
+                // contact is available, instead of retaining that early nil.
+                let target = Base.Value.self == Void.self ? resolveTarget(event.rawValue) : event.target
+                if let target { for action in gesture.ended { action(target) } }
             }
         }
         return attach(native, to: content)
@@ -151,6 +145,21 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
             .onDisappear { capture.end() }
     }
 
+    private func resolveTarget(_ value: Base.Value) -> EntityTargetValue<Base.Value>? {
+        guard hosts.count == 1, let host = hosts.first?.host else { return nil }
+        let offset = CGPoint(x: host.viewFrame.minX - origin.x, y: host.viewFrame.minY - origin.y)
+        let start = startPoint(value).map { CGPoint(x: $0.x - offset.x, y: $0.y - offset.y) }
+#if os(watchOS)
+        if let start, let drag = value as? DragGesture.Value {
+            host.watchPresentation.input?.beginContact(at: start, sampleTime: drag.time)
+        }
+        host.watchPresentation.input?.validateContact()
+#endif
+        var target = capture.resolve(value, start: start, host: host, resolver: gesture.resolve)
+        target?.viewOffset = offset
+        return target
+    }
+
     @ViewBuilder
     private func attach<G: Gesture>(_ native: G, to content: Content) -> some View {
         switch mode {
@@ -162,7 +171,9 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
 
     private func startPoint(_ value: Base.Value) -> CGPoint? {
         if let drag = value as? DragGesture.Value { return drag.startLocation }
+#if !os(watchOS)
         if let tap = value as? SpatialTapGesture.Value { return tap.location }
+#endif
         return nil
     }
 }

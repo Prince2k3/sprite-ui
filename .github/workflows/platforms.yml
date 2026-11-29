@@ -33,6 +33,34 @@ jobs:
         run: python3 -B -m unittest discover -s Tools/tests -p test_platform_support.py
       - name: Build platform consumer
         run: python3 Tools/check-platform-support.py --platform "${{ matrix.platform }}"
+      - name: Build standalone Game Center preview
+        if: matrix.platform == 'tvos' || matrix.platform == 'watchos'
+        shell: bash
+        run: |
+          if [[ '${{ matrix.platform }}' == 'watchos' ]]; then
+            service_scheme=SpriteUIWatchGameCenter
+            service_destination='generic/platform=watchOS Simulator'
+          else
+            service_scheme=SpriteUITVGameCenter
+            service_destination='generic/platform=tvOS Simulator'
+          fi
+          xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
+            -scheme "$service_scheme" -destination "$service_destination" \
+            -derivedDataPath '.build/platform-validation/${{ matrix.platform }}/DerivedData' \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO build \
+            > '.build/platform-validation/${{ matrix.platform }}/services-build.log' 2>&1
+      - name: Test native remote focus
+        if: matrix.platform == 'tvos'
+        shell: bash
+        run: |
+          xcodebuild -downloadPlatform tvOS
+          tv_simulator="$(xcrun simctl create 'SpriteUI Remote Focus Tests' com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-4th-generation-4K com.apple.CoreSimulator.SimRuntime.tvOS-27-2)"
+          trap 'xcrun simctl shutdown "$tv_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$tv_simulator" >/dev/null 2>&1 || true' EXIT
+          xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
+            -scheme SpriteUITV -destination "platform=tvOS Simulator,id=$tv_simulator" \
+            -derivedDataPath .build/platform-validation/tvos/DerivedData \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO test \
+            > .build/platform-validation/tvos/remote-focus-tests.log 2>&1
       - name: Preserve build evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -41,4 +69,7 @@ jobs:
           path: |
             .build/platform-validation/report.json
             .build/platform-validation/${{ matrix.platform }}/build.log
+            .build/platform-validation/${{ matrix.platform }}/services-build.log
+            .build/platform-validation/${{ matrix.platform }}/remote-focus-tests.log
+            .build/platform-validation/${{ matrix.platform }}/DerivedData/Logs/Test/*.xcresult
           if-no-files-found: ignore

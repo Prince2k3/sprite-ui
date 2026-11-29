@@ -63,6 +63,25 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(all(item["status"] == "unknown" for item in report["manual_checks"]))
         self.assertIn("manual", json.dumps(report["manual_checks"]).lower())
 
+    def test_tv_watch_and_vision_metadata_report_the_actual_platform(self):
+        for platform, native in (("tvos", "AppleTVOS"), ("tvos", "AppleTVSimulator"),
+                                 ("watchos", "WatchOS"), ("watchos", "WatchSimulator"),
+                                 ("visionos", "XROS"), ("visionos", "XRSimulator")):
+            with self.subTest(native=native):
+                self.write_info({"CFBundleIdentifier": "com.example.game", "CFBundleSupportedPlatforms": [native]})
+                report = self.check()
+                self.assertEqual(report["platform"], platform)
+                self.assertTrue(report["local_checks_passed"])
+                self.assertFalse(report["signature_verified"])
+                self.assertTrue(all(item["status"] == "unknown" for item in report["manual_checks"]))
+
+    def test_ipad_and_catalyst_metadata_use_device_family_without_changing_signature_claims(self):
+        self.write_info({"CFBundleIdentifier": "com.example.game", "UIDeviceFamily": [2]})
+        self.assertEqual(self.check()["platform"], "ipados")
+        self.make_mac()
+        self.write_info({"CFBundleIdentifier": "com.example.game", "UIDeviceFamily": [2]})
+        self.assertEqual(self.check()["platform"], "catalyst")
+
     def test_missing_and_malformed_info(self):
         for contents in (None, b"not a plist", b'<?xml version="1.0"?><plist><dict>',
                          plistlib.dumps(["wrong root"])):

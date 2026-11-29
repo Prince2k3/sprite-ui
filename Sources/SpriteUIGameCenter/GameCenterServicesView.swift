@@ -51,9 +51,12 @@ public struct GameCenterServicesView: View {
             Text(services.isPreview ? "Game services · local preview" : "Game Center").font(.headline)
             Text(services.localPlayer?.displayName ?? "Sign in to use your Game Center account")
                 .font(.subheadline).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: 8) {
+            LazyVGrid(columns: menuColumns, spacing: 8) {
                 Button("Sign in") { services.present(.signIn) }
-                Button("Real-time match") { services.present(.matchmaking) }
+                Button(services.capabilities.supportsRealTimeMatches ? "Real-time match" : "Real-time unavailable on watchOS") {
+                    services.present(.matchmaking)
+                }
+                .disabled(!services.capabilities.supportsRealTimeMatches)
                 Button("Turn-based games") { services.present(.turnBased) }
                 Button("Achievements") { services.present(.achievements) }
                 Button("Leaderboards") { services.present(.leaderboards) }
@@ -66,6 +69,16 @@ public struct GameCenterServicesView: View {
             if let error = services.lastError { Text(error.localizedDescription).font(.caption).foregroundStyle(.red) }
         }
     }
+    private var menuColumns: [GridItem] {
+        #if os(watchOS)
+        [GridItem(.flexible())]
+        #elseif os(tvOS)
+        [GridItem(.adaptive(minimum: 300), spacing: 24)]
+        #else
+        [GridItem(.adaptive(minimum: 150))]
+        #endif
+    }
+
 }
 
 @MainActor
@@ -89,7 +102,10 @@ private struct GameCenterServicesSheet: View {
             case .challenges:
                 GameCenterChallengesView(services: services)
             case .achievements, .leaderboards, .leaderboard, .activityDefinition, .challengeOverview, .challengeDefinition:
-                if services.isPreview {
+                if let destination = services.destination, services.capabilities.route(for: destination, isPreview: services.isPreview) == .data {
+                    GameCenterProgressDataView(services: services, destination: destination)
+                        .id(services.presentationRevision)
+                } else if services.isPreview {
                     message(title: "Local preview", text: "Preview progress, scores, activities, and challenge attempts stay on this device. Native invitations and friend challenges require configured Game Center resources and an account.")
                 } else if let destination = services.destination {
                     let revision = services.presentationRevision
@@ -118,7 +134,12 @@ private struct GameCenterServicesSheet: View {
                 }
             case nil: EmptyView()
             }
-        }.frame(minWidth: 320, minHeight: 240)
+        }
+        #if os(tvOS)
+        .frame(minWidth: 640, minHeight: 480)
+        #elseif !os(watchOS)
+        .frame(minWidth: 320, minHeight: 240)
+        #endif
     }
     private func message(title: String, text: String) -> some View {
         VStack(spacing: 16) {
