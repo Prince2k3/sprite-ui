@@ -19,6 +19,10 @@
 /// movement or firing actions; use action contexts or the controller's enablement
 /// for that policy. A host's focus or inspection cancellation clears both paths.
 ///
+/// Attach an entity focus controller to GameView for keyboard, controller,
+/// and programmatic navigation. Lower `focusOrder` values are visited first;
+/// `isDefaultFocus` marks a preferred initial target.
+///
 /// On tvOS, an enabled target also participates in native remote focus. Its
 /// eligible descendants form one focus item; a descendant with its own component
 /// forms a separate item. Set `isFocusEnabled` to false to retain pointer targeting
@@ -27,24 +31,67 @@ public struct InputTargetComponent: Component, Equatable, Sendable, Codable {
     public var isEnabled: Bool
     /// Whether native focus navigation may select this target. Defaults to true.
     public var isFocusEnabled: Bool
+    /// The target's navigation order, before geometry and identity break ties.
+    public var focusOrder: Int
+    /// Whether initial navigation should prefer this target within its focus group.
+    public var isDefaultFocus: Bool
 
-    public init(isEnabled: Bool = true, isFocusEnabled: Bool = true) {
+    public init(isEnabled: Bool = true, isFocusEnabled: Bool = true,
+                focusOrder: Int = 0, isDefaultFocus: Bool = false) {
         self.isEnabled = isEnabled
         self.isFocusEnabled = isFocusEnabled
+        self.focusOrder = focusOrder
+        self.isDefaultFocus = isDefaultFocus
     }
 
-    private enum CodingKeys: String, CodingKey { case isEnabled, isFocusEnabled }
+    private enum CodingKeys: String, CodingKey { case isEnabled, isFocusEnabled, focusOrder, isDefaultFocus }
 
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         isEnabled = try values.decode(Bool.self, forKey: .isEnabled)
         isFocusEnabled = try values.decodeIfPresent(Bool.self, forKey: .isFocusEnabled) ?? true
+        focusOrder = try values.decodeIfPresent(Int.self, forKey: .focusOrder) ?? 0
+        isDefaultFocus = try values.decodeIfPresent(Bool.self, forKey: .isDefaultFocus) ?? false
     }
+}
+
+/// A sequential or spatial direction for entity focus navigation.
+public enum EntityFocusDirection: String, Codable, Sendable, CaseIterable {
+    /// The next target in navigation order.
+    case next
+    /// The previous target in navigation order.
+    case previous
+    /// A target above the current target.
+    case up
+    /// A target below the current target.
+    case down
+    /// A target to the left of the current target.
+    case left
+    /// A target to the right of the current target.
+    case right
 }
 
 /// Entity input delivered by a platform's native focus and activation adapter.
 public enum InputEvents {
-    /// Published from the target when it gains or loses remote focus.
+    /// A semantic request to cancel or dismiss the current focus context.
+    /// Handling this event is independent of pointer targeting.
+    public struct CancelRequested: Event {
+        /// The focused entity, when one is available.
+        public let entity: Entity?
+        /// The focus group's boundary entity, when one is available.
+        public let group: Entity?
+        /// The viewport receiving the request, when one is available.
+        public let viewportID: String?
+
+        /// Creates a cancellation request with optional focus context.
+        public init(entity: Entity? = nil, group: Entity? = nil, viewportID: String? = nil) {
+            self.entity = entity
+            self.group = group
+            self.viewportID = viewportID
+        }
+    }
+
+    /// Published from the target when it gains or loses entity navigation focus.
     public struct FocusChanged: Event {
         public let entity: Entity
         public let isFocused: Bool

@@ -1,0 +1,108 @@
+name: EntityNavigation
+options:
+  bundleIdPrefix: dev.spriteui.entitynavigation
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+    tvOS: "18.0"
+    visionOS: "2.0"
+    watchOS: "11.0"
+packages:
+  SpriteUI:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targetTemplates:
+  Demo:
+    type: application
+    sources: [App]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUICore
+targets:
+  EntityNavigationPhone:
+    templates: [Demo]
+    platform: iOS
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  EntityNavigationMac:
+    templates: [Demo]
+    platform: macOS
+  EntityNavigationTV:
+    templates: [Demo]
+    platform: tvOS
+  EntityNavigationVision:
+    templates: [Demo]
+    platform: visionOS
+    settings:
+      base:
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  EntityNavigationWatch:
+    templates: [Demo]
+    platform: watchOS
+    settings:
+      base:
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKWatchOnly: YES
+  EntityNavigationPhoneTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KeyboardTests]
+    dependencies:
+      - target: EntityNavigationPhone
+    settings:
+      base:
+        TEST_TARGET_NAME: EntityNavigationPhone
+        TARGETED_DEVICE_FAMILY: "1,2"
+  EntityNavigationMacTests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [KeyboardTests]
+    dependencies:
+      - target: EntityNavigationMac
+    settings:
+      base:
+        TEST_TARGET_NAME: EntityNavigationMac
+  EntityNavigationTVTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [TVTests]
+    dependencies:
+      - target: EntityNavigationTV
+    settings:
+      base:
+        TEST_TARGET_NAME: EntityNavigationTV
+schemes:
+  EntityNavigationPhone:
+    build:
+      targets:
+        EntityNavigationPhone: all
+    test:
+      targets: [EntityNavigationPhoneTests]
+  EntityNavigationMac:
+    build:
+      targets:
+        EntityNavigationMac: all
+    test:
+      targets: [EntityNavigationMacTests]
+  EntityNavigationTV:
+    build:
+      targets:
+        EntityNavigationTV: all
+    test:
+      targets: [EntityNavigationTVTests]
+  EntityNavigationVision:
+    build:
+      targets:
+        EntityNavigationVision: all
+  EntityNavigationWatch:
+    build:
+      targets:
+        EntityNavigationWatch: all

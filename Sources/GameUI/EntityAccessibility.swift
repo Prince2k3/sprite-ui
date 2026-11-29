@@ -70,7 +70,8 @@ final class EntityAccessibilitySession {
         let old = entries
         actionsEnabled = isAvailable && !host.world.isPaused && host.world.timeScale > 0
         let next: [Entry] = (isAvailable ? host.renderer.accessibilityRegions() : []).compactMap { region in
-            guard !host.attachmentStore.blocksInput(at: region.activationPoint),
+            guard host.focusNavigation?.permitsAccessibility(of: region.entity) != false,
+                  !host.attachmentStore.blocksInput(at: region.activationPoint),
                   !host.debugBlocksInput(at: region.activationPoint) else { return nil }
             let stamp = stamp(for: region)
             let previous = old.first { $0.region.entity === region.entity && $0.id.viewportID == region.viewportID && $0.stamp == stamp }
@@ -141,6 +142,7 @@ final class EntityAccessibilitySession {
 
     private func current(_ key: Key) -> EntityAccessibilityRegion? {
         guard isAvailable, let host, let entry = entries.first(where: { $0.id == key }),
+              host.focusNavigation?.permitsAccessibility(of: entry.region.entity) != false,
               entry.region.entity.world === host.world,
               host.world.entity(withID: key.entityID) === entry.region.entity,
               entry.stamp == stamp(for: entry.region),

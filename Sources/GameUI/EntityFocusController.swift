@@ -1,0 +1,384 @@
+@_spi(Backend) import ECSCore
+import Foundation
+import Observation
+@_spi(Backend) import SpriteBackend
+import SwiftUI
+
+/// An optional outline around the focused entity. Set the controller's indicator
+/// to nil when drawing your own feedback from `InputEvents.FocusChanged`.
+public struct EntityFocusIndicatorStyle: Equatable {
+    public var color: Color
+    public var lineWidth: CGFloat
+    public var padding: CGFloat
+    public var cornerRadius: CGFloat
+    public init(color: Color = .accentColor, lineWidth: CGFloat = 3,
+                padding: CGFloat = 4, cornerRadius: CGFloat = 8) {
+        self.color = color; self.lineWidth = lineWidth
+        self.padding = padding; self.cornerRadius = cornerRadius
+    }
+}
+
+/// View-scoped navigation between input targets. Attach one controller to one
+/// GameView with `.entityFocus(_:)`. Assistive focus remains independent.
+@MainActor @Observable
+public final class EntityFocusController {
+    /// Suspending navigation cancels held activation without disabling pointer input.
+    public var isEnabled: Bool = true {
+        didSet { if oldValue != isEnabled { resetInput(); initialFocusPending = isEnabled; refresh() } }
+    }
+    /// Native TV outlines and the shared overlay use this style; nil hides the outline.
+    public var indicator: EntityFocusIndicatorStyle?
+    public private(set) var focusedEntity: Entity?
+    public private(set) var focusedViewportID: String?
+    private(set) var focusFrame: CGRect?
+    @ObservationIgnored weak var host: GameHost?
+    @ObservationIgnored lazy var input = EntityNavigationInput(controller: self)
+    @ObservationIgnored private var subscriptions: [EventSubscription] = []
+    @ObservationIgnored private var presentationActive = true
+    @ObservationIgnored private var nativeFocused = false
+    @ObservationIgnored var handlingNativeInput = false
+    @ObservationIgnored private(set) var nativeFocusRequestRevision: UInt64 = 0
+    @ObservationIgnored private var refreshing = false
+    @ObservationIgnored private var initialFocusPending = true
+    @ObservationIgnored private var allRegions: [InputFocusRegion] = []
+    @ObservationIgnored private var currentModal: Entity?
+    @ObservationIgnored private var pendingRestoration: SavedFocus?
+    @ObservationIgnored private var history: [(scope: ObjectIdentifier?, focus: SavedFocus?)] = []
+    @ObservationIgnored private var removing: [Entity.ID: ObjectIdentifier] = [:]
+    @ObservationIgnored var requestKeyboardFocus: (() -> Void)?
+
+    private struct SavedFocus {
+        weak var entity: Entity?
+        let viewport: String
+        let activation: UInt64
+        let hierarchy: [ObjectIdentifier]
+        let targetRevision: UInt64?
+    }
+
+    public init(indicator: EntityFocusIndicatorStyle? = .init()) { self.indicator = indicator }
+
+    /// Requests a visible eligible target. Returns false when detached, blocked,
+    /// or outside the current modal scope. Omit the viewport for the current pane.
+    @discardableResult public func requestFocus(on entity: Entity, inViewport viewportID: String? = nil) -> Bool {
+        refresh()
+        guard canNavigate, let host else { return false }
+        let candidates = allowedRegions(host.renderer.inputFocusRegions()).filter { $0.entity === entity }
+        let preferred = viewportID ?? focusedViewportID
+        let region = candidates.first { $0.viewportID == preferred } ?? (viewportID == nil ? candidates.first : nil)
+        guard let region else { return false }
+        let result = select(key(for: region), requestingNativeFocus: true)
+        if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
+        return result == .confirmed
+    }
+
+    /// Selects a group's default item, or its first ordered item. Group IDs are
+    /// scoped to this world; a duplicate visible ID is rejected rather than guessed.
+    @discardableResult public func requestDefaultFocus(inGroup id: String? = nil, inViewport viewportID: String? = nil) -> Bool {
+        refresh()
+        guard canNavigate, let host else { return false }
+        var candidates = allowedRegions(host.renderer.inputFocusRegions())
+        if let id {
+            let groups = ([host.world.root] + Array(host.world.allEntities)).filter { entity in
+                entity.components[FocusGroupComponent.self]?.id == id && entity.isActive && groupsAreEnabled(entity)
+                    && !isRemoving(entity) && host.renderer.resolvedViewports.contains { viewport in
+                        viewport.isInteractive && host.renderer.isVisible(entity, inViewport: viewport.id)
+                    }
+            }
+            guard groups.count == 1, let group = groups.first else { return false }
+            candidates = candidates.filter { isWithin($0.entity, group: group) }
+        }
+        if let viewportID { candidates = candidates.filter { $0.viewportID == viewportID } }
+        guard let destination = FocusNavigation.destination(from: nil, direction: .next, regions: candidates, wraps: false) else { return false }
+        let result = select(destination, requestingNativeFocus: true)
+        if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
+        return result == .confirmed
+    }
+
+    /// Moves in surface coordinates. Sequential navigation respects explicit
+    /// focus order; spatial navigation follows the displayed geometry.
+    @discardableResult public func move(_ direction: EntityFocusDirection) -> Bool {
+        refresh()
+        guard canNavigate, let destination = navigationDestination(from: host?.entityFocus.focusedKey, direction: direction) else { return false }
+        let result = select(destination, requestingNativeFocus: true)
+        if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
+        return result == .confirmed
+    }
+
+    /// Performs one immediate activation. Hardware adapters use a validated
+    /// press/release pair instead, so a held control cannot activate a replacement.
+    @discardableResult public func activateFocusedEntity() -> Bool {
+        beginNativeActivation()
+        return endNativeActivation()
+    }
+
+    /// Requests cancellation from game rules; it does not remove a dialog itself.
+    /// Close or hide the modal group in the handler to restore its previous focus.
+    @discardableResult public func cancel() -> Bool {
+        refresh()
+        guard canNavigate, let host else { return false }
+        let modal = modalGroup()
+        let entity = host.entityFocus.focusedEntity
+        guard entity != nil || modal != nil else { return false }
+        let event = InputEvents.CancelRequested(entity: entity, group: modal ?? nearestGroup(of: entity), viewportID: host.entityFocus.focusedKey?.viewportID)
+        host.world.publish(event, from: [entity, event.group].compactMap { $0 })
+        return true
+    }
+
+    /// Clears logical focus and held activation until a new request/navigation.
+    public func clearFocus() {
+        initialFocusPending = false; pendingRestoration = nil
+        resetInput()
+        host?.entityFocus.focus(nil)
+    }
+
+    private var canNavigate: Bool {
+        guard isEnabled, presentationActive, let host else { return false }
+        return host.isPresentationActive && !host.isCancellingInputs && host.entityFocus.acceptsInput
+            && !host.entityAccessibility.ownsInteraction
+    }
+
+    var acceptsNativeInput: Bool {
+        guard canNavigate, !allowedRegions(allRegions).isEmpty || modalGroup() != nil, let host else { return false }
+#if os(tvOS)
+        return host.nativeView?.ownsInputFocus == true
+#else
+        return nativeFocused || host.nativeInputSession?.availability.acceptsInput == true
+#endif
+    }
+    var ownsInteraction: Bool { acceptsNativeInput }
+    var trapsNativeFocus: Bool { canNavigate && modalGroup() != nil }
+
+    @discardableResult func attach(to next: GameHost) -> Bool {
+        guard host == nil || host === next, next.focusNavigation == nil || next.focusNavigation === self else { return false }
+        if host === next { refresh(); return true }
+        host = next; next.focusNavigation = self
+        initialFocusPending = true
+        subscriptions = [
+            next.world.subscribe(to: RenderingEvents.DidUpdate.self) { [weak self] _ in
+                guard let self else { return }
+                refresh()
+                let wasHandling = handlingNativeInput
+                handlingNativeInput = true
+                defer { handlingNativeInput = wasHandling }
+                input.pollNativeControllers()
+            },
+            next.world.subscribe(to: WorldEvents.SimulationDidChange.self) { [weak self] _ in self?.refresh() },
+            next.world.subscribe(to: WorldEvents.DidChangeEntityActivation.self) { [weak self] _ in self?.refresh() },
+            next.world.subscribe(to: VisibilityEvents.DidChange.self) { [weak self] _ in self?.refresh() },
+            next.world.subscribe(to: WorldEvents.DidAddEntity.self) { [weak self] event in
+                self?.removing[event.entity.id] = nil; self?.refresh()
+            },
+            next.world.subscribe(to: WorldEvents.WillRemoveEntity.self) { [weak self] event in
+                guard let self else { return }
+                event.entity.visit { removing[$0.id] = ObjectIdentifier($0) }
+                refresh()
+            }
+        ]
+        refresh()
+        return true
+    }
+
+    func detach(from previous: GameHost) {
+        guard host === previous else { return }
+        presentationActive = false
+        resetInput(); previous.entityFocus.focus(nil)
+        subscriptions.removeAll(); history.removeAll(); allRegions = []; currentModal = nil; pendingRestoration = nil
+        focusedEntity = nil; focusedViewportID = nil; focusFrame = nil
+        if previous.focusNavigation === self { previous.focusNavigation = nil }
+        host = nil; nativeFocused = false; requestKeyboardFocus = nil; presentationActive = true
+#if os(tvOS)
+        previous.nativeView?.entityFocus?.synchronize()
+#endif
+        previous.nativeInputSession?.refresh()
+    }
+
+    func setPresentationActive(_ active: Bool) {
+        guard presentationActive != active else { return }
+        presentationActive = active
+        resetInput()
+        if !active { host?.entityFocus.focus(nil) }
+        else { initialFocusPending = true }
+        refresh()
+    }
+    func setNativeFocus(_ focused: Bool) {
+        guard nativeFocused != focused else { return }
+        nativeFocused = focused
+        if !focused { resetInput() }
+        host?.nativeInputSession?.refresh()
+    }
+
+    func refresh() {
+        guard !refreshing, let host else { return }
+        refreshing = true
+        defer { refreshing = false }
+        removing = removing.filter { host.world.entity(withID: $0.key).map(ObjectIdentifier.init) == $0.value }
+        allRegions = host.renderer.inputFocusRegions()
+        let nextModal = modalGroup()
+        let changedScope = nextModal !== currentModal
+        if changedScope {
+            let nextID = nextModal.map(ObjectIdentifier.init)
+            if let index = history.lastIndex(where: { $0.scope == nextID }) {
+                pendingRestoration = history[index].focus
+                history.removeSubrange(index...)
+            } else {
+                pendingRestoration = nil
+                history.append((currentModal.map(ObjectIdentifier.init), savedFocus()))
+            }
+            currentModal = nextModal
+            initialFocusPending = true
+            resetInput()
+        }
+        let previous = host.entityFocus.focusedKey
+        host.entityFocus.update(allowedRegions(allRegions))
+        nativeFocusDidChange()
+        if !canNavigate { resetInput(); return }
+        if let restore = pendingRestoration {
+            if restoreIsValid(restore), let entity = restore.entity {
+                if select(.init(entityID: entity.id, viewportID: restore.viewport), requestingNativeFocus: true) == .confirmed {
+                    pendingRestoration = nil; initialFocusPending = false
+                }
+            } else { pendingRestoration = nil }
+        }
+        if pendingRestoration == nil && (initialFocusPending || (previous != nil && host.entityFocus.focusedKey == nil)) {
+            if let target = FocusNavigation.destination(from: nil, direction: .next, regions: allowedRegions(allRegions), wraps: false) {
+                let selected = select(target, requestingNativeFocus: changedScope)
+                // A gain handler may have explicitly selected a different valid item.
+                if selected == .confirmed || host.entityFocus.focusedKey != nil { initialFocusPending = false }
+            }
+        }
+#if os(tvOS)
+        host.nativeView?.entityFocus?.synchronize()
+#endif
+    }
+
+    /// Read live policy at use time, even when a modal appeared between frames.
+    func allowedRegions(_ regions: [InputFocusRegion]) -> [InputFocusRegion] {
+        guard canNavigate else { return [] }
+        let modal = modalGroup()
+        return regions.filter { region in
+            guard !isRemoving(region.entity), groupsAreEnabled(region.entity),
+                  modal.map({ isWithin(region.entity, group: $0) }) ?? true else { return false }
+            return true
+        }
+    }
+    /// Modal policy also constrains assistive navigation, without merging its
+    /// focus state or recursively depending on assistive input ownership.
+    func permitsAccessibility(of entity: Entity) -> Bool {
+        guard isEnabled, presentationActive else { return true }
+        guard !isRemoving(entity) else { return false }
+        return modalGroup().map { isWithin(entity, group: $0) } ?? true
+    }
+    func permitsNativeFocus(_ key: EntityFocusSession.Key) -> Bool {
+        guard canNavigate, let host, let entity = host.world.entity(withID: key.entityID),
+              !isRemoving(entity), groupsAreEnabled(entity) else { return false }
+        return modalGroup().map { isWithin(entity, group: $0) } ?? true
+    }
+    func navigationDestination(from key: EntityFocusSession.Key?, direction: EntityFocusDirection) -> EntityFocusSession.Key? {
+        var regions = allowedRegions(allRegions)
+        if let key { regions = regions.filter { $0.viewportID == key.viewportID } }
+        let group = nearestGroup(of: key.flatMap { host?.world.entity(withID: $0.entityID) })
+        let groupWraps = group?.components[FocusGroupComponent.self]?.wrapsNavigation == true
+        let scope = groupWraps ? group : currentModal
+        let wraps = groupWraps || currentModal != nil
+        if let scope { regions = regions.filter { isWithin($0.entity, group: scope) } }
+        return FocusNavigation.destination(from: key, direction: direction, regions: regions, wraps: wraps)
+    }
+    func nativeFocusDidChange() {
+        guard let host else { return }
+        let entity = host.entityFocus.focusedEntity
+        let viewport = host.entityFocus.focusedKey?.viewportID
+        let frame = allRegions.first { key(for: $0) == host.entityFocus.focusedKey }?.frame
+        if focusedEntity !== entity { focusedEntity = entity }
+        if focusedViewportID != viewport { focusedViewportID = viewport }
+        if focusFrame != frame { focusFrame = frame }
+        host.nativeInputSession?.refresh()
+    }
+    func beginNativeActivation() {
+        guard canNavigate, let host, let key = host.entityFocus.focusedKey else { return }
+        host.entityFocus.beginActivation(key)
+    }
+    @discardableResult func endNativeActivation() -> Bool {
+        guard canNavigate, let host, let key = host.entityFocus.focusedKey else { cancelNativeActivation(); return false }
+        return host.entityFocus.endActivation(key)
+    }
+    func cancelNativeActivation() { host?.entityFocus.cancelActivation() }
+    func cancelFromHost() { resetInput(); host?.entityFocus.focus(nil) }
+    func invalidateNativeFocusRequests() { nativeFocusRequestRevision &+= 1 }
+    private func resetInput() {
+        invalidateNativeFocusRequests()
+        input.cancel(); host?.entityFocus.cancelActivation()
+#if os(tvOS)
+        host?.nativeView?.entityFocus?.cancelPendingFocus()
+#endif
+    }
+
+    private enum SelectionResult { case rejected, queued, confirmed }
+    private func select(_ key: EntityFocusSession.Key, requestingNativeFocus: Bool) -> SelectionResult {
+        guard permitsNativeFocus(key), let host else { return .rejected }
+#if os(tvOS)
+        guard let native = host.nativeView?.entityFocus else { return .rejected }
+        if native.requestFocus(key) { return .confirmed }
+        return native.hasPendingFocus(key) ? .queued : .rejected
+#else
+        if requestingNativeFocus && !handlingNativeInput { requestKeyboardFocus?() }
+        host.entityFocus.focus(key)
+        return host.entityFocus.focusedKey == key ? .confirmed : .rejected
+#endif
+    }
+    private func key(for region: InputFocusRegion) -> EntityFocusSession.Key { .init(entityID: region.entity.id, viewportID: region.viewportID) }
+    private func isWithin(_ entity: Entity, group: Entity) -> Bool { entity === group || entity.isDescendant(of: group) }
+    private func isRemoving(_ entity: Entity) -> Bool {
+        var current: Entity? = entity
+        while let item = current {
+            if removing[item.id] == ObjectIdentifier(item) { return true }
+            current = item.parent
+        }
+        return false
+    }
+    private func groupsAreEnabled(_ entity: Entity) -> Bool {
+        var current: Entity? = entity
+        while let item = current {
+            if item.components[FocusGroupComponent.self]?.isEnabled == false { return false }
+            current = item.parent
+        }
+        return true
+    }
+    private func nearestGroup(of entity: Entity?) -> Entity? {
+        var current = entity
+        while let item = current {
+            if item.components.has(FocusGroupComponent.self) { return item }
+            current = item.parent
+        }
+        return nil
+    }
+    private func modalGroup() -> Entity? {
+        guard let host else { return nil }
+        let groups = ([host.world.root] + Array(host.world.allEntities)).filter { entity in
+            guard let group = entity.components[FocusGroupComponent.self], group.isModal,
+                  entity.isActive, groupsAreEnabled(entity), !isRemoving(entity) else { return false }
+            return host.renderer.resolvedViewports.contains { $0.isInteractive && host.renderer.isVisible(entity, inViewport: $0.id) }
+        }
+        func depth(_ entity: Entity) -> Int { var n = 0; var parent = entity.parent; while let p = parent { n += 1; parent = p.parent }; return n }
+        return groups.max {
+            let a = $0.components[FocusGroupComponent.self]!.priority, b = $1.components[FocusGroupComponent.self]!.priority
+            if a != b { return a < b }
+            let ad = depth($0), bd = depth($1)
+            return ad == bd ? $0.id < $1.id : ad < bd
+        }
+    }
+    private func savedFocus() -> SavedFocus? {
+        guard let host, let entity = host.entityFocus.focusedEntity, let key = host.entityFocus.focusedKey else { return nil }
+        return .init(entity: entity, viewport: key.viewportID, activation: entity.activationRevision,
+                     hierarchy: hierarchy(entity), targetRevision: host.renderer.inputTargetRevision(of: entity))
+    }
+    private func hierarchy(_ entity: Entity) -> [ObjectIdentifier] {
+        var result: [ObjectIdentifier] = []; var current: Entity? = entity
+        while let item = current { result.append(ObjectIdentifier(item)); current = item.parent }; return result
+    }
+    private func restoreIsValid(_ saved: SavedFocus) -> Bool {
+        guard let entity = saved.entity, let host, entity.world === host.world,
+              host.world.entity(withID: entity.id) === entity, entity.activationRevision == saved.activation,
+              hierarchy(entity) == saved.hierarchy, host.renderer.inputTargetRevision(of: entity) == saved.targetRevision else { return false }
+        return allowedRegions(allRegions).contains { $0.entity === entity && $0.viewportID == saved.viewport }
+    }
+}

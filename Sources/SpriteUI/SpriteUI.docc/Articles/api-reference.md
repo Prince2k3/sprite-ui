@@ -62,6 +62,16 @@ with <doc:getting-started> or <doc:spriteui-tutorials> instead.
 - ``SpriteUI/ManipulationSession``
 - ``SpriteUI/ManipulationEvents``
 
+### Entity focus and navigation
+
+See <doc:entity-focus-and-navigation> for ordered and spatial navigation, default
+focus, modal restoration, native keyboard and Remote input, and the sample app.
+
+- ``SpriteUI/EntityFocusController``
+- ``SpriteUI/EntityFocusIndicatorStyle``
+- ``SpriteUI/EntityFocusDirection``
+- ``SpriteUI/FocusGroupComponent``
+
 ### Entity accessibility
 
 See <doc:entity-accessibility> for semantic roles, activation and adjustment

@@ -11,6 +11,17 @@ type: permanent
 
 ## Unreleased
 
+- Add view-scoped `EntityFocusController` navigation with explicit target order,
+  default focus, spatial movement, optional indicators, and programmatic controls.
+  Attach it with `.entityFocus(_:)` for native keyboard and gamepad input on
+  supported platforms, UIKit focus on tvOS, and programmatic navigation on Watch.
+- Add `FocusGroupComponent` navigation boundaries and modal focus restoration,
+  `InputTargetComponent.focusOrder` / `isDefaultFocus`, and
+  `InputEvents.CancelRequested` for application-owned dismissal rules.
+- Add the engine-only `Examples/EntityNavigation` XcodeGen app for all Apple
+  platforms, with a six-tile inventory, entity confirmation modal, semantic
+  labels, native controls, and keyboard / Remote UI test targets. Document the
+  public API and focus lifecycle in the entity focus and navigation DocC guide.
 - Add `AccessibilityComponent` for entity labels, values, hints, roles, selected
   state, named actions, and reading priority. `GameView` exposes projected
   semantics without requiring pointer targeting or collision shapes.

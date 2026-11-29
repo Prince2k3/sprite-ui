@@ -155,6 +155,11 @@ public final class SpriteRenderer: SKScene {
     private var nextToken = 0
     /// Adds ``ContactEffectComponent`` effects as contacts are published.
     private var contactEffects: EventSubscription?
+    private var knownFocusGroups: [Entity.ID: FocusGroupComponent] = [:]
+    private var focusGroupRevisions: [Entity.ID: UInt64] = [:]
+    @_spi(Backend) public func focusGroupRevision(of entity: Entity) -> UInt64? {
+        entity.world === world ? focusGroupRevisions[entity.id, default: 0] : nil
+    }
     private var knownAccessibility: [Entity.ID: AccessibilityComponent] = [:]
     private var accessibilityRevisions: [Entity.ID: UInt64] = [:]
     @_spi(Backend) public func accessibilityRevision(of entity: Entity) -> UInt64? {
@@ -896,6 +901,7 @@ extension SpriteRenderer: WorldObserver {
         knownVisibility[entity.id] = entity.components[VisibilityComponent.self]
         knownInputTargets[entity.id] = entity.components[InputTargetComponent.self]
         knownAccessibility[entity.id] = entity.components[AccessibilityComponent.self]
+        knownFocusGroups[entity.id] = entity.components[FocusGroupComponent.self]
         knownCameraVisibility[entity.id] = entity.components[CameraComponent.self].map { .init(mask: $0.cullingMask, active: $0.isActive) }
         updateBackgroundMembership(entity)
     }
@@ -916,6 +922,7 @@ extension SpriteRenderer: WorldObserver {
         inputTargetRevisions[entity.id] = nil
         accessibilityRevisions[entity.id] = nil
         knownAccessibility[entity.id] = nil
+        knownFocusGroups[entity.id] = nil; focusGroupRevisions[entity.id] = nil
         var subtree: Set<Entity.ID> = []
         entity.visit { subtree.insert($0.id) }
         removePhysicsJoints(involving: subtree)
@@ -954,6 +961,13 @@ extension SpriteRenderer: WorldObserver {
         }
         restoreRenderVisibility()
         let key = ObjectIdentifier(componentType)
+        if componentType == FocusGroupComponent.self {
+            let next = entity.components[FocusGroupComponent.self]
+            if knownFocusGroups[entity.id] != next {
+                focusGroupRevisions[entity.id, default: 0] &+= 1
+                knownFocusGroups[entity.id] = next
+            }
+        }
         if componentType == AccessibilityComponent.self {
             let next = entity.components[AccessibilityComponent.self]
             let old = knownAccessibility[entity.id]

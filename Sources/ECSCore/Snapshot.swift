@@ -13,7 +13,8 @@ import Synchronization
 /// Health.registerComponent()
 /// ```
 ///
-/// `Transform` and `InputTargetComponent` are always registered. The sprite backend
+/// Core metadata, including `Transform`, `InputTargetComponent`, and
+/// `FocusGroupComponent`, is always registered. The sprite backend
 /// registers its own components when a renderer is made, or with
 /// `SpriteRenderer.registerComponents()`.
 public enum ComponentRegistry {
@@ -47,6 +48,7 @@ public enum ComponentRegistry {
         entries.add(Entry(Transform.self, name: defaultName(Transform.self)))
         entries.add(Entry(TransformInterpolationComponent.self, name: defaultName(TransformInterpolationComponent.self)))
         entries.add(Entry(InputTargetComponent.self, name: defaultName(InputTargetComponent.self)))
+        entries.add(Entry(FocusGroupComponent.self, name: defaultName(FocusGroupComponent.self)))
         entries.add(Entry(AccessibilityComponent.self, name: defaultName(AccessibilityComponent.self)))
         return Mutex(entries)
     }()

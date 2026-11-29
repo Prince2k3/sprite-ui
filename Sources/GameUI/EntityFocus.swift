@@ -15,6 +15,7 @@ final class EntityFocusSession {
         let hierarchy: [ObjectIdentifier]
         let visibility: UInt64?
         let inputTarget: UInt64?
+        let groups: [UInt64?]
         let viewport: InputViewportStamp
     }
     private struct InputViewportStamp: Equatable {
@@ -48,7 +49,8 @@ final class EntityFocusSession {
     }
 
     func isEligible(_ key: Key) -> Bool {
-        guard acceptsInput, let host, let region = regions[key], region.entity.world === host.world,
+        guard acceptsInput, let host, host.focusNavigation?.permitsNativeFocus(key) != false,
+              let region = regions[key], region.entity.world === host.world,
               host.world.entity(withID: key.entityID) === region.entity,
               region.entity.isActive, let component = region.entity.components[InputTargetComponent.self],
               component.isEnabled, component.isFocusEnabled,
@@ -70,12 +72,14 @@ final class EntityFocusSession {
         notifiedFocus = false
         focusedEntity = nil; focusedKey = nil; focusStamp = nil
         pressedKey = nil; pressedStamp = nil
+        host?.focusNavigation?.nativeFocusDidChange()
         didChange?()
         if notifyLoss, let previous, let host {
             host.world.publish(InputEvents.FocusChanged(entity: previous, isFocused: false, viewportID: previousKey?.viewportID), from: previous)
         }
         guard revision == change, let next, isEligible(next), let entity = regions[next]?.entity, let host else { return }
         focusedKey = next; focusedEntity = entity; focusStamp = stamp(for: next)
+        host.focusNavigation?.nativeFocusDidChange()
         didChange?()
         guard revision == change, focusedKey == next, focusedEntity === entity,
               isEligible(next), stamp(for: next) == focusStamp else {
@@ -84,6 +88,10 @@ final class EntityFocusSession {
         }
         notifiedFocus = true
         host.world.publish(InputEvents.FocusChanged(entity: entity, isFocused: true, viewportID: next.viewportID), from: entity)
+    }
+
+    func isCurrentFocus(_ key: Key) -> Bool {
+        focusedKey == key && isEligible(key) && stamp(for: key) == focusStamp
     }
 
     func beginActivation(_ key: Key) {
@@ -129,11 +137,14 @@ final class EntityFocusSession {
         var hierarchy: [ObjectIdentifier] = []
         var parent = entity.parent
         while let item = parent { hierarchy.append(ObjectIdentifier(item)); parent = item.parent }
+        var groups: [UInt64?] = [host.renderer.focusGroupRevision(of: entity)]
+        var groupParent = entity.parent
+        while let item = groupParent { groups.append(host.renderer.focusGroupRevision(of: item)); groupParent = item.parent }
         let viewport = host.renderer.resolvedViewports.first { $0.id == key.viewportID }
         let camera = viewport?.camera.flatMap { host.world.entity(withID: $0) } ?? host.renderer.activeCamera
         return Stamp(instance: ObjectIdentifier(entity), activation: entity.activationRevision, hierarchy: hierarchy,
                      visibility: host.renderer.visibilityRevision(of: entity, inViewport: key.viewportID),
-                     inputTarget: host.renderer.inputTargetRevision(of: entity),
+                     inputTarget: host.renderer.inputTargetRevision(of: entity), groups: groups,
                      viewport: .init(viewport: viewport, rect: host.renderer.viewportRect(id: key.viewportID),
                                      camera: camera.map(ObjectIdentifier.init), cameraActivation: camera?.activationRevision))
     }

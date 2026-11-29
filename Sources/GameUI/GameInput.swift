@@ -266,6 +266,7 @@ final class GameInputSession {
         // Stop and reject feedback before cancellation callbacks can request it.
         var acceptsInput = availability.acceptsInput && host?.levelInputBlocked != true
             && host?.entityAccessibility.ownsInteraction != true
+            && host?.focusNavigation?.ownsInteraction != true
 #if os(tvOS)
         // Native focus owns navigation and Select; polled gameplay bindings
         // must not also act on the same remote press.
@@ -358,7 +359,10 @@ private struct GameInputModifier: ViewModifier {
             .onKeyPress(phases: .all) { press in
                 session.refresh()
                 let shortcut = !press.modifiers.intersection([.command, .control, .option]).isEmpty
-                return session.router.key(GameInputRouter.canonicalKey(press.key),
+                let key = GameInputRouter.canonicalKey(press.key)
+                if session.host?.focusNavigation?.handleKey(key, pressed: press.phase != .up,
+                    isRepeat: press.phase == .repeat, shift: press.modifiers.contains(.shift), shortcut: shortcut) == true { return .handled }
+                return session.router.key(key,
                     pressed: press.phase != .up, isRepeat: press.phase == .repeat, shortcut: shortcut) ? .handled : .ignored
             }
             .background { GameInputObserver(session: session) }

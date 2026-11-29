@@ -203,6 +203,7 @@ public struct GameView: View {
         let definitions = makeAttachments()
         let ids = definitions.map(\.id)
         return nativeHost
+            .overlay { EntityFocusOverlay(state: host.focusNavigationState) }
             .overlay { EntityAccessibilityOverlay(session: host.entityAccessibility) }
             .overlay {
                 if let debug { SceneDebugOverlay(controller: debug, host: host) }
@@ -248,6 +249,11 @@ public struct GameView: View {
 @MainActor
 final class GameHost {
     let world = World()
+    let focusNavigationState = EntityFocusState()
+    var focusNavigation: EntityFocusController? {
+        get { focusNavigationState.controller }
+        set { focusNavigationState.controller = newValue }
+    }
     lazy var entityFocus = EntityFocusSession(host: self)
     lazy var entityAccessibility = EntityAccessibilitySession(host: self)
     let surfaceState = GameSurfaceState()
@@ -428,6 +434,13 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     weak var host: GameHost?
 #if os(tvOS)
     var entityFocus: TVEntityFocus?
+    override var preferredFocusEnvironments: [UIFocusEnvironment] {
+        let preferred = entityFocus?.preferredFocusEnvironments ?? []
+        return preferred.isEmpty ? super.preferredFocusEnvironments : preferred
+    }
+    override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+        super.shouldUpdateFocus(in: context) && (entityFocus?.shouldUpdateFocus(in: context) ?? true)
+    }
     override var canBecomeFocused: Bool {
         host?.nativeInputSession != nil && entityFocus?.hasTargets != true && host?.isPresentationActive == true
     }
