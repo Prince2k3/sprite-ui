@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Compact account-data screens for platforms without GameKit dashboard UI.
+/// Account-data screens for platforms and runtimes without GameKit dashboard UI.
 /// Reads use the same identity/cancellation boundary as direct service calls.
 @MainActor
 struct GameCenterProgressDataView: View {

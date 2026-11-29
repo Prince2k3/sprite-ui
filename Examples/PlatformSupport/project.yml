@@ -87,6 +87,14 @@ targets:
       - package: SpriteUI
         product: SpriteUIGameCenter
 
+  SpriteUIGameCenterSimulatorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [../../Tests/SpriteUIGameCenterTests]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUIGameCenter
+
 schemes:
   SpriteUITV:
     build:
@@ -94,3 +102,9 @@ schemes:
         SpriteUITV: all
     test:
       targets: [SpriteUITVUITests]
+  SpriteUIGameCenterSimulatorTests:
+    build:
+      targets:
+        SpriteUIGameCenterSimulatorTests: [test]
+    test:
+      targets: [SpriteUIGameCenterSimulatorTests]

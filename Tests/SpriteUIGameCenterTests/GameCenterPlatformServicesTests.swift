@@ -43,6 +43,58 @@ import Testing
         #expect(tv.route(for: .activityDefinition("activity")) == .unavailable)
     }
 
+    @Test func simulatorCapabilityMatrixPreservesDataAndRejectsOnlyNativeDashboardRoutes() {
+        for platform in GameCenterCapabilities.Platform.allCases {
+            for version in [11, 18, 25, 26, 27] {
+                let device = GameCenterCapabilities(platform: platform, majorVersion: version)
+                let simulator = GameCenterCapabilities(platform: platform, majorVersion: version, isSimulator: true)
+                #expect(!simulator.supportsNativeDashboard && !simulator.supportsNativeSocialDashboard)
+                #expect(simulator.supportsAuthentication == device.supportsAuthentication)
+                #expect(simulator.supportsAchievementProgress == device.supportsAchievementProgress)
+                #expect(simulator.supportsLeaderboards == device.supportsLeaderboards)
+                #expect(simulator.supportsTurnBasedData == device.supportsTurnBasedData)
+                #expect(simulator.supportsRealTimeMatches == device.supportsRealTimeMatches)
+                #expect(simulator.supportsActivities == device.supportsActivities)
+                #expect(simulator.supportsChallenges == device.supportsChallenges)
+                for destination in [GameCenterDestination.achievements, .leaderboards, .leaderboard("scores")] {
+                    #expect(simulator.route(for: destination) == .data)
+                    #expect(device.route(for: destination) == (platform == .watchOS ? .data : .nativeDashboard))
+                }
+                for destination in [GameCenterDestination.activityDefinition("activity"), .challengeOverview, .challengeDefinition("challenge")] {
+                    #expect(simulator.route(for: destination) == .unavailable)
+                }
+            }
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    @Test func simulatorUsesLiveProgressDataWithoutAttemptingTheNativeDashboard() {
+        let caps = GameCenterCapabilities.current
+        #expect(!caps.supportsNativeDashboard)
+        #expect(!caps.supportsNativeSocialDashboard)
+        #expect(caps.supportsAuthentication && caps.supportsAchievementProgress && caps.supportsLeaderboards)
+        for destination in [GameCenterDestination.achievements, .leaderboards, .leaderboard("scores")] {
+            #expect(caps.route(for: destination) == .data)
+            #expect(caps.route(for: destination, isPreview: true) == .data)
+        }
+        let services = GameCenterServices(mode: .live)
+        #expect(!services.isPreview)
+        #expect(services.capabilities == caps)
+        #expect(services.multiplayer.authenticationState == .unauthenticated)
+    }
+
+    @Test func simulatorRejectsNativeOnlyDestinationsWithoutOpeningAnEmptySheet() {
+        let services = GameCenterServices(mode: .live)
+        for destination in [GameCenterDestination.activityDefinition("activity"), .challengeOverview, .challengeDefinition("challenge")] {
+            #expect(services.capabilities.route(for: destination) == .unavailable)
+            services.present(destination)
+            #expect(services.destination == nil)
+            #expect(services.lastError == .unavailable)
+            #expect(services.multiplayer.authenticationState == .unauthenticated)
+        }
+    }
+    #endif
+
     @Test func previewCatalogDiscoversSubmittedBoardsWithoutNativeCalls() async throws {
         var calls = 0
         let context = GameCenterServiceContext(mode: .preview(player: player))

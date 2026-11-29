@@ -145,6 +145,29 @@ import Testing
         #expect(request.playerGroup == 42)
     }
 
+    @Test func authenticationFailureCanRetryWithAFreshCallbackAndRejectLateFailures() throws {
+        let driver = AuthenticationFixture()
+        let multiplayer = GameCenterMultiplayer(authenticationDriver: driver.driver)
+        defer { multiplayer.shutdown() }
+        multiplayer.authenticate()
+        let failedCallback = try #require(driver.callback)
+        failedCallback(nil, "Local player has not been authenticated")
+        #expect(multiplayer.authenticationState == .failed("Local player has not been authenticated"))
+        #expect(multiplayer.authenticationController == nil)
+
+        multiplayer.authenticate()
+        let retryCallback = try #require(driver.callback)
+        #expect(multiplayer.authenticationState == .authenticating)
+        failedCallback(nil, "Late failure from previous attempt")
+        failedCallback(GameCenterCallback(GameCenterAuthenticationController()), nil)
+        #expect(multiplayer.authenticationState == .authenticating)
+        #expect(multiplayer.authenticationController == nil)
+        retryCallback(GameCenterCallback(GameCenterAuthenticationController()), nil)
+        #expect(multiplayer.authenticationController != nil)
+        multiplayer.cancelAuthentication()
+        #expect(multiplayer.authenticationState == .unauthenticated)
+    }
+
     @Test func authenticationCancellationRejectsLatePresentationAndErrorsAcrossRetry() throws {
         let driver = AuthenticationFixture()
         let multiplayer = GameCenterMultiplayer(authenticationDriver: driver.driver)

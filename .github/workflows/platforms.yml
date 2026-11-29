@@ -3,9 +3,9 @@ name: Apple platforms
 on:
   push:
     branches: [main]
-    paths: ['Sources/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
   pull_request:
-    paths: ['Sources/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
   workflow_dispatch:
 
 permissions:
@@ -49,6 +49,18 @@ jobs:
             -derivedDataPath '.build/platform-validation/${{ matrix.platform }}/DerivedData' \
             -jobs 2 CODE_SIGNING_ALLOWED=NO build \
             > '.build/platform-validation/${{ matrix.platform }}/services-build.log' 2>&1
+      - name: Test Game Center Simulator routing and services
+        if: matrix.platform == 'ios'
+        shell: bash
+        run: |
+          xcodebuild -downloadPlatform iOS
+          game_center_simulator="$(xcrun simctl create 'SpriteUI Game Center Tests' com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2)"
+          trap 'xcrun simctl shutdown "$game_center_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$game_center_simulator" >/dev/null 2>&1 || true' EXIT
+          xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
+            -scheme SpriteUIGameCenterSimulatorTests -destination "platform=iOS Simulator,id=$game_center_simulator" \
+            -derivedDataPath .build/platform-validation/ios/DerivedData \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO test \
+            > .build/platform-validation/ios/game-center-tests.log 2>&1
       - name: Test native remote focus
         if: matrix.platform == 'tvos'
         shell: bash
@@ -71,5 +83,6 @@ jobs:
             .build/platform-validation/${{ matrix.platform }}/build.log
             .build/platform-validation/${{ matrix.platform }}/services-build.log
             .build/platform-validation/${{ matrix.platform }}/remote-focus-tests.log
+            .build/platform-validation/${{ matrix.platform }}/game-center-tests.log
             .build/platform-validation/${{ matrix.platform }}/DerivedData/Logs/Test/*.xcresult
           if-no-files-found: ignore

@@ -9,6 +9,15 @@ type: permanent
 
 # Changelog
 
+## Unreleased
+
+- Route Game Center achievement and leaderboard screens through live SwiftUI data
+  views in simulators. Keep account/data capabilities available while rejecting
+  native-only activity/challenge dashboards with an explicit unavailable error,
+  avoiding a blank sheet that silently closes. Physical-device routing is unchanged.
+- Add an account-free iOS Simulator Game Center regression scheme to platform CI,
+  alongside coverage of runtime capabilities and authentication retry callbacks.
+
 ## 0.5.3 — 2026-11-29
 
 - Fix entity-targeted gestures retaining an empty host binding after the GameView

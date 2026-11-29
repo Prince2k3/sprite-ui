@@ -45,7 +45,7 @@ public final class GameCenterServices {
     public private(set) var lastError: GameCenterServiceError?
     public private(set) var matchRequest = GameCenterMatchRequest()
     public var isPreview: Bool { context.isPreview }
-    /// Native support, independent of preview mode or account state.
+    /// Platform and runtime support, independent of preview mode or account state.
     public var capabilities: GameCenterCapabilities { .current }
     public var isAuthenticated: Bool { isPreview || multiplayer.authenticationState == .authenticated }
     public var localPlayer: NetworkPeer? {

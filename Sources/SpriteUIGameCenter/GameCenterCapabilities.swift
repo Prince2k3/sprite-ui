@@ -1,7 +1,8 @@
 import Foundation
 
-/// Native API availability for this platform and OS, independent of sign-in,
+/// API support for this platform, OS, and runtime, independent of sign-in,
 /// entitlements, network access, and App Store Connect configuration.
+/// Simulator runtimes use data screens instead of native dashboard services.
 public struct GameCenterCapabilities: Equatable, Sendable {
     public let supportsAuthentication: Bool
     public let supportsAchievementProgress: Bool
@@ -26,22 +27,28 @@ public struct GameCenterCapabilities: Equatable, Sendable {
         #else
         let platform = Platform.iOS
         #endif
-        return Self(platform: platform, majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        #if targetEnvironment(simulator)
+        let isSimulator = true
+        #else
+        let isSimulator = false
+        #endif
+        return Self(platform: platform, majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                    isSimulator: isSimulator)
     }
 
     enum Platform: CaseIterable { case iOS, macOS, tvOS, visionOS, watchOS }
 
     // All basic data APIs predate this package's minimum deployment versions.
-    init(platform: Platform, majorVersion: Int) {
+    init(platform: Platform, majorVersion: Int, isSimulator: Bool = false) {
         supportsAuthentication = true
         supportsAchievementProgress = true
         supportsLeaderboards = true
         supportsTurnBasedData = true
         supportsRealTimeMatches = platform != .watchOS
-        supportsNativeDashboard = platform != .watchOS
+        supportsNativeDashboard = platform != .watchOS && !isSimulator
         supportsActivities = platform != .watchOS && majorVersion >= 26
         supportsChallenges = majorVersion >= 26
-        supportsNativeSocialDashboard = (platform == .iOS || platform == .macOS) && majorVersion >= 26
+        supportsNativeSocialDashboard = (platform == .iOS || platform == .macOS) && majorVersion >= 26 && !isSimulator
     }
 
     enum PresentationRoute: Equatable { case standard, data, nativeDashboard, unavailable }
