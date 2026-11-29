@@ -11,6 +11,7 @@ import XCTest
     func testDrag() { check(["--drag"]) }
     func testWrapperTap() { check(["--wrapper", "--nested", "--overlay"]) }
     func testRepeatAfterGeometryChangeAndHostRecreation() { check(["--nested"], repeats: true) }
+    func testNavigationReturnKeepsTargetedTapBound() { check(["--navigation"]) }
     func testManualHitTestControl() { check(["--nested", "--overlay", "--manual"]) }
 
     private func check(_ arguments: [String], repeats: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
@@ -23,6 +24,13 @@ import XCTest
             start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 35, dy: 15)))
         } else { start.tap() }
         expectTap(1, in: app, file: file, line: line)
+        if arguments.contains("--navigation") {
+            app.buttons["cover-board"].tap()
+            app.navigationBars["Cover"].buttons["Board"].tap()
+            XCTAssertTrue(probe.waitForExistence(timeout: 10), file: file, line: line)
+            probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            expectTap(2, in: app, file: file, line: line)
+        }
         if repeats {
             app.buttons["move-board"].tap()
             probe.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

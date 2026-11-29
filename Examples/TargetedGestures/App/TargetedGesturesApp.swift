@@ -100,5 +100,18 @@ private final class GemBoard {
 
 @main @MainActor
 struct TargetedGesturesApp: App {
-    var body: some Scene { WindowGroup { GemBoardView() } }
+    var body: some Scene {
+        WindowGroup {
+            if ProcessInfo.processInfo.arguments.contains("--navigation") {
+                NavigationStack {
+                    GemBoardView()
+                        .navigationTitle("Board")
+                        .toolbar {
+                            NavigationLink("Cover board") { Text("Covered").navigationTitle("Cover") }
+                                .accessibilityIdentifier("cover-board")
+                        }
+                }
+            } else { GemBoardView() }
+        }
+    }
 }

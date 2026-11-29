@@ -150,7 +150,7 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
                 }
             }
             .onChange(of: isActive) { _, active in if !active { binding.capture.end() } }
-            .onDisappear { binding.capture.end(); binding.hosts = [] }
+            .onDisappear { binding.capture.end() }
     }
 
     private func resolveTarget(_ value: Base.Value) -> EntityTargetValue<Base.Value>? {
