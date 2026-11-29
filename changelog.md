@@ -9,7 +9,7 @@ type: permanent
 
 # Changelog
 
-## Unreleased
+## 0.5.4 — 2026-11-29
 
 - Route Game Center achievement and leaderboard screens through live SwiftUI data
   views in simulators. Keep account/data capabilities available while rejecting
