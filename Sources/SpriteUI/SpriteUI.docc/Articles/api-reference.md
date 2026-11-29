@@ -62,6 +62,17 @@ with <doc:getting-started> or <doc:spriteui-tutorials> instead.
 - ``SpriteUI/ManipulationSession``
 - ``SpriteUI/ManipulationEvents``
 
+### Entity collections
+
+See <doc:entity-collections-and-virtualization> for stable IDs, bounded pools,
+scroll anchors, binding generations, and focus on unrealized items.
+
+- ``SpriteUI/EntityCollection``
+- ``SpriteUI/EntityCollectionBinding``
+- ``SpriteUI/EntityCollectionComponent``
+- ``SpriteUI/EntityCollectionLayout``
+- ``SpriteUI/EntityCollectionError``
+
 ### Entity layout and scrolling
 
 See <doc:entity-layout-and-scrolling> for explicit cell sizes, per-child overrides,

@@ -2,12 +2,21 @@
 title: SpriteUI Changelog
 tags: [spriteui, releases]
 created: 2026-11-25
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 type: permanent
 ---
 
 # Changelog
+
+## Unreleased
+
+- Add uniform-cell entity collections with stable item IDs, bounded pooled
+  realization, scroll-anchor preservation, and revision-checked binding tokens.
+- Navigate and focus unrealized collection items through logical IDs, including
+  deferred native tvOS focus, without creating offscreen proxy entities.
+- Add the all-platform EntityCollections sample, collection regression tests, and
+  a DocC guide covering data ownership, reuse, focus, and capacity budgets.
 
 ## 0.5.5 — 2026-11-29
 

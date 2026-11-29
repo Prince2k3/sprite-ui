@@ -73,6 +73,20 @@ public final class EntityFocusController {
         return result == .confirmed
     }
 
+    /// Reveals a logical collection item before requesting its visible focus target.
+    /// Model eligibility and current scope policy are checked before realization.
+    @discardableResult public func requestFocus<ItemID: Hashable & Sendable>(
+        in collection: EntityCollection<ItemID>, on itemID: ItemID, inViewport viewportID: String? = nil
+    ) throws -> Bool {
+        refresh()
+        guard let target = collection.navigationTarget(for: itemID),
+              let viewport = collectionViewport(for: target, preferred: viewportID ?? focusedViewportID,
+                                                requiresPreferred: viewportID != nil) else { return false }
+        let result = try selectCollectionTarget(target, inViewport: viewport)
+        if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
+        return result == .confirmed
+    }
+
     /// Selects a group's default item, or its first ordered item. Group IDs are
     /// scoped to this world; a duplicate visible ID is rejected rather than guessed.
     @discardableResult public func requestDefaultFocus(inGroup id: String? = nil, inViewport viewportID: String? = nil) -> Bool {
@@ -100,8 +114,17 @@ public final class EntityFocusController {
     /// focus order; spatial navigation follows the displayed geometry.
     @discardableResult public func move(_ direction: EntityFocusDirection) -> Bool {
         refresh()
-        guard canNavigate, let destination = navigationDestination(from: host?.entityFocus.focusedKey, direction: direction) else { return false }
-        let result = select(destination, requestingNativeFocus: true)
+        guard canNavigate else { return false }
+        let source = host?.entityFocus.focusedKey
+        let result: SelectionResult
+        if let target = collectionNavigationTarget(from: source, direction: direction), let source {
+            // A known logical neighbor owns this move even if reveal fails. Never
+            // wrap the visible subset when its next item has not been realized.
+            result = (try? selectCollectionTarget(target, inViewport: source.viewportID)) ?? .rejected
+        } else {
+            guard let destination = navigationDestination(from: source, direction: direction) else { return false }
+            result = select(destination, requestingNativeFocus: true)
+        }
         if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
         return result == .confirmed
     }
@@ -121,6 +144,7 @@ public final class EntityFocusController {
         let modal = modalGroup()
         let entity = host.entityFocus.focusedEntity
         guard entity != nil || modal != nil else { return false }
+        resetInput()
         let event = InputEvents.CancelRequested(entity: entity, group: modal ?? nearestGroup(of: entity), viewportID: host.entityFocus.focusedKey?.viewportID)
         host.world.publish(event, from: [entity, event.group].compactMap { $0 })
         return true
@@ -287,6 +311,10 @@ public final class EntityFocusController {
         return modalGroup().map { isWithin(entity, group: $0) } ?? true
     }
     func navigationDestination(from key: EntityFocusSession.Key?, direction: EntityFocusDirection) -> EntityFocusSession.Key? {
+        if let target = collectionNavigationTarget(from: key, direction: direction), let key {
+            guard permitsCollectionFocus(target, inViewport: key.viewportID), let entity = target.realizedEntity else { return nil }
+            return collectionFocusKey(for: entity, inViewport: key.viewportID)
+        }
         var regions = allowedRegions(allRegions)
         if let key { regions = regions.filter { $0.viewportID == key.viewportID } }
         let group = nearestGroup(of: key.flatMap { host?.world.entity(withID: $0.entityID) })
@@ -296,6 +324,105 @@ public final class EntityFocusController {
         if let scope { regions = regions.filter { isWithin($0.entity, group: scope) } }
         return FocusNavigation.destination(from: key, direction: direction, regions: regions, wraps: wraps)
     }
+    /// A pure query: a ticket is also returned for an unrealized neighbor. Callers
+    /// must not substitute visible-subset geometry when that ticket cannot focus.
+    func collectionNavigationTarget(from key: EntityFocusSession.Key?, direction: EntityFocusDirection) -> EntityCollectionNavigationTarget? {
+        guard let key, let host, let entity = host.world.entity(withID: key.entityID) else { return nil }
+        let group = nearestGroup(of: entity)
+        let groupWraps = group?.components[FocusGroupComponent.self]?.wrapsNavigation == true
+        let modal = modalGroup()
+        guard let target = host.renderer.collectionNavigationTarget(from: entity, direction: direction,
+                                                                    wraps: groupWraps || modal != nil) else { return nil }
+        // A nested group inside one cell navigates its own descendants. The
+        // enclosing collection's sibling cells are outside that group's scope.
+        if let scope = groupWraps ? group : modal, let container = target.container,
+           !isWithin(container, group: scope) { return nil }
+        return target
+    }
+
+    func permitsCollectionFocus(_ target: EntityCollectionNavigationTarget, inViewport viewport: String) -> Bool {
+        guard canNavigate, target.isCurrent, let host, let container = target.container,
+              container.world === host.world, host.world.entity(withID: container.id) === container,
+              container.isActive, !isRemoving(container), groupsAreEnabled(container),
+              container.components[EntityCollectionComponent.self]?.isEnabled == true,
+              modalGroup().map({ isWithin(container, group: $0) }) ?? true,
+              host.renderer.resolvedViewports.contains(where: { $0.id == viewport && $0.isInteractive }),
+              host.renderer.isVisible(container, inViewport: viewport) else { return false }
+        // A disabled collection/ancestor must not scroll or acquire new leases.
+        var current: Entity? = container
+        while let entity = current {
+            if let input = entity.components[InputTargetComponent.self], !input.isEnabled || !input.isFocusEnabled { return false }
+            current = entity.parent
+        }
+        var native = host.renderer.node(for: container)
+        while let node = native {
+            if !node.alpha.isFinite || node.alpha <= 0 { return false }
+            native = node.parent
+        }
+        if let entity = target.realizedEntity {
+            guard entity.world === host.world, entity.isActive, !isRemoving(entity), groupsAreEnabled(entity),
+                  host.renderer.isVisible(entity, inViewport: viewport),
+                  collectionFocusKey(for: entity, inViewport: viewport) != nil else { return false }
+        }
+        return true
+    }
+
+    private func collectionViewport(for target: EntityCollectionNavigationTarget, preferred: String?, requiresPreferred: Bool) -> String? {
+        if let preferred, permitsCollectionFocus(target, inViewport: preferred) { return preferred }
+        guard !requiresPreferred, let host else { return nil }
+        return host.renderer.resolvedViewports.first { permitsCollectionFocus(target, inViewport: $0.id) }?.id
+    }
+
+    private func collectionFocusKey(for root: Entity, inViewport viewport: String) -> EntityFocusSession.Key? {
+        guard let host else { return nil }
+        let regions = allowedRegions(host.renderer.navigationFocusRegions()).filter {
+            $0.viewportID == viewport && isWithin($0.entity, group: root)
+        }
+        if let region = regions.first(where: { $0.entity === root }) { return key(for: region) }
+        return FocusNavigation.destination(from: nil, direction: .next, regions: regions, wraps: false)
+    }
+
+    /// TV validates its native source stamp before calling this on the next turn.
+    @discardableResult func requestCollectionNavigationFocus(_ target: EntityCollectionNavigationTarget, inViewport viewport: String) throws -> Bool {
+        let result = try selectCollectionTarget(target, inViewport: viewport)
+        if result != .rejected { initialFocusPending = false; pendingRestoration = nil }
+        return result != .rejected
+    }
+
+    private func selectCollectionTarget(_ target: EntityCollectionNavigationTarget, inViewport viewport: String) throws -> SelectionResult {
+        guard !revealingFocus, permitsCollectionFocus(target, inViewport: viewport), let host else { return .rejected }
+        // A visible realized target needs no collection scroll. Every other path
+        // respects scroll-to-focus opt-out before invoking the side-effecting ticket.
+        if let entity = target.realizedEntity, let key = collectionFocusKey(for: entity, inViewport: viewport),
+           allowedRegions(host.renderer.inputFocusRegions()).contains(where: { self.key(for: $0) == key }) {
+            return select(key, requestingNativeFocus: true, collectionTarget: target)
+        }
+        guard target.canReveal else { return .rejected }
+#if os(tvOS)
+        guard let native = host.nativeView?.entityFocus,
+              native.beginCollectionFocusReveal(target, inViewport: viewport) else { return .rejected }
+        defer { native.endCollectionFocusReveal(target) }
+#endif
+        selectionRevision &+= 1
+        let selection = selectionRevision
+        let revision = nativeFocusRequestRevision
+        let entity: Entity?
+        revealingFocus = true
+        do {
+            defer { revealingFocus = false }
+            entity = try target.reveal()
+            // Synchronize the newly configured roots before inspecting geometry.
+            host.renderer.flush()
+            allRegions = host.renderer.navigationFocusRegions()
+            host.entityFocus.update(allowedRegions(host.renderer.inputFocusRegions()))
+            nativeFocusDidChange()
+        }
+        guard self.host === host, selectionRevision == selection, nativeFocusRequestRevision == revision,
+              permitsCollectionFocus(target, inViewport: viewport), let entity,
+              let key = collectionFocusKey(for: entity, inViewport: viewport) else { return .rejected }
+        return select(key, requestingNativeFocus: true, collectionTarget: target)
+    }
+
     func nativeFocusDidChange() {
         guard let host else { return }
         let entity = host.entityFocus.focusedEntity
@@ -335,14 +462,14 @@ public final class EntityFocusController {
         return result != .rejected
     }
 
-    private func select(_ key: EntityFocusSession.Key, requestingNativeFocus: Bool) -> SelectionResult {
-        guard !revealingFocus else { return .rejected }
+    private func select(_ key: EntityFocusSession.Key, requestingNativeFocus: Bool, collectionTarget: EntityCollectionNavigationTarget? = nil) -> SelectionResult {
+        guard collectionTarget?.isCurrent != false, !revealingFocus else { return .rejected }
         selectionRevision &+= 1
         let selection = selectionRevision
-        guard let saved = revealSelection(key), let host, selectionRevision == selection else { return .rejected }
+        guard let saved = revealSelection(key), let host, selectionRevision == selection, collectionTarget?.isCurrent != false else { return .rejected }
 #if os(tvOS)
-        guard selectionIsValid(saved, key: key, host: host), let native = host.nativeView?.entityFocus else { return .rejected }
-        if native.requestFocus(key) { return .confirmed }
+        guard collectionTarget?.isCurrent != false, selectionIsValid(saved, key: key, host: host), let native = host.nativeView?.entityFocus else { return .rejected }
+        if native.requestFocus(key, collectionTarget: collectionTarget) { return .confirmed }
         return native.hasPendingFocus(key) ? .queued : .rejected
 #else
         let revision = nativeFocusRequestRevision
@@ -351,9 +478,9 @@ public final class EntityFocusController {
         host.entityFocus.update(allowedRegions(host.renderer.inputFocusRegions()))
         nativeFocusDidChange()
         guard self.host === host, nativeFocusRequestRevision == revision, selectionRevision == selection,
-              selectionIsValid(saved, key: key, host: host) else { return .rejected }
+              collectionTarget?.isCurrent != false, selectionIsValid(saved, key: key, host: host) else { return .rejected }
         host.entityFocus.focus(key)
-        return host.entityFocus.isCurrentFocus(key) ? .confirmed : .rejected
+        return collectionTarget?.isCurrent != false && host.entityFocus.isCurrentFocus(key) ? .confirmed : .rejected
 #endif
     }
 

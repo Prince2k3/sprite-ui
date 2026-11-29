@@ -134,6 +134,8 @@ public final class SpriteRenderer: SKScene {
     var needsLightingRefresh = false
     var scrollCrops: [Entity.ID: EntityScrollCrop] = [:]
     var layoutAndScrollOwners: Set<Entity.ID> = []
+    var collectionSources: [Entity.ID: WeakEntityCollectionSource] = [:]
+    var updatingCollections = false
     var constraintEvaluations: [Entity.ID: TransformConstraintEvaluation] = [:]
     /// Contacts reported during the current simulation step, published after it.
     private struct QueuedContact {
@@ -465,6 +467,7 @@ public final class SpriteRenderer: SKScene {
         defer { if preserveDisplayed { applyFixedTransformPresentation() } }
         restoreRenderVisibility()
         validateManipulations()
+        updateEntityCollections()
         if !dirty.isEmpty {
             let pending = dirty
             dirty.removeAll(keepingCapacity: true)
@@ -911,12 +914,14 @@ extension SpriteRenderer: WorldObserver {
         knownAccessibility[entity.id] = entity.components[AccessibilityComponent.self]
         knownFocusGroups[entity.id] = entity.components[FocusGroupComponent.self]
         updateLayoutMembership(entity)
+        updateCollectionMembership(entity)
         knownCameraVisibility[entity.id] = entity.components[CameraComponent.self].map { .init(mask: $0.cullingMask, active: $0.isActive) }
         updateBackgroundMembership(entity)
     }
 
     public func world(_ world: World, willRemove entity: Entity) {
         scrollCrops[entity.id] = nil
+        collectionSources[entity.id] = nil
         layoutAndScrollOwners.remove(entity.id)
         restoreFixedTransformPresentation()
         restoreRenderVisibility()
@@ -974,6 +979,9 @@ extension SpriteRenderer: WorldObserver {
         let key = ObjectIdentifier(componentType)
         if componentType == EntityLayoutComponent.self || componentType == ScrollContainerComponent.self {
             updateLayoutMembership(entity)
+        }
+        if componentType == EntityCollectionStorage.self || componentType == EntityCollectionComponent.self {
+            updateCollectionMembership(entity)
         }
         if componentType == FocusGroupComponent.self {
             let next = entity.components[FocusGroupComponent.self]

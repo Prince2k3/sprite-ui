@@ -1,0 +1,278 @@
+import XCTest
+
+@MainActor
+final class EntityCollectionsUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private var predicateTimeout: TimeInterval {
+        #if os(tvOS)
+        15
+        #else
+        5
+        #endif
+    }
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        #if os(tvOS)
+        if name.contains("testRemoteCompactViewportClipsPreviousRowDuringReveal") {
+            app.launchArguments = ["--compact-viewport"]
+        }
+        #endif
+        app.launch()
+        XCTAssertTrue(app.staticTexts["focused-status"].waitForExistence(timeout: 15))
+        #if os(tvOS)
+        enterInventory()
+        #endif
+        expect("focused-status", "Focused: Item 1")
+        expectMetric("item-count-status", prefix: "Items: ", equals: 10_000)
+        expect("error-status", "Error: None")
+        expectBoundedPool()
+    }
+
+    #if !os(tvOS)
+    func testNativeTapSelectsTheBoundItemOnce() {
+        tapItem(1)
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        expect("selected-item-status", "Selected: Item 1 (1)")
+        expect("focused-status", "Focused: Item 1")
+        expectBoundedPool()
+    }
+
+    func testNativeDragScrollsWithoutSelecting() {
+        let surface = app.descendants(matching: .any)["collection-surface"].firstMatch
+        XCTAssertTrue(surface.waitForExistence(timeout: 10))
+        let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        start.press(forDuration: 0.1, thenDragTo: end)
+        expectOffsetChange()
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 0)
+        expectBoundedPool()
+    }
+
+    func testFarJumpReusesBoundedPoolAndPreservesSelectionData() {
+        tapItem(1)
+        let initialConfigurations = metric("configure-count-status", prefix: "Configurations: ")
+        app.buttons["jump-9001"].tap()
+        expect("focused-status", "Focused: Item 9001")
+        expectOffsetChange()
+        expectBoundedPool()
+        XCTAssertGreaterThan(metric("configure-count-status", prefix: "Configurations: "), initialConfigurations)
+        XCTAssertLessThan(metric("configure-count-status", prefix: "Configurations: "), 100)
+        XCTAssertGreaterThan(metric("reuse-count-status", prefix: "Reuses: "), 0)
+        app.typeKey(" ", modifierFlags: [])
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 2)
+        expect("selected-item-status", "Selected: Item 9001 (1)")
+        app.buttons["default-focus"].tap()
+        expect("focused-status", "Focused: Item 1")
+        let first = app.buttons["Collection item 1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertEqual(first.value as? String, "1 selections")
+        expectBoundedPool()
+        XCTAssertLessThan(metric("configure-count-status", prefix: "Configurations: "), 150)
+    }
+
+    func testNativeArrowsRevealUnrealizedRowsAndActivate() {
+        app.buttons["default-focus"].tap()
+        for row in 1...8 {
+            app.typeKey(.downArrow, modifierFlags: [])
+            expect("focused-status", "Focused: Item \(row * 3 + 1)")
+        }
+        expectOffsetChange()
+        app.typeKey(" ", modifierFlags: [])
+        expect("selected-item-status", "Selected: Item 25 (1)")
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        expectBoundedPool()
+    }
+
+    func testNativeDatasetEditsPreserveVisibleAnchorAndStableSelection() {
+        app.segmentedControls["arrangement-picker"].buttons["Column"].tap()
+        app.buttons["jump-9001"].tap()
+        expect("focused-status", "Focused: Item 9001")
+        // Approach from below so the focused item is also the top visible anchor.
+        for id in 9002...9005 {
+            app.typeKey(.downArrow, modifierFlags: [])
+            expect("focused-status", "Focused: Item \(id)")
+        }
+        for id in (9001...9004).reversed() {
+            app.typeKey(.upArrow, modifierFlags: [])
+            expect("focused-status", "Focused: Item \(id)")
+        }
+        expect("anchor-status", "First visible: Item 9001")
+        app.typeKey(" ", modifierFlags: [])
+        expect("selected-item-status", "Selected: Item 9001 (1)")
+
+        for (control, count) in [("insert-item", 10_001), ("remove-item", 10_000), ("reverse-items", 10_000)] {
+            tapControl(control)
+            expectMetric("item-count-status", prefix: "Items: ", equals: count)
+            expect("anchor-status", "First visible: Item 9001")
+            expect("selected-item-status", "Selected: Item 9001 (1)")
+            expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+            expectBoundedPool()
+        }
+        tapControl("jump-9001")
+        expect("focused-status", "Focused: Item 9001")
+        tapItem(9001)
+        expect("selected-item-status", "Selected: Item 9001 (2)")
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 2)
+        expectBoundedPool()
+    }
+
+    private func tapControl(_ id: String) {
+        let control = app.buttons[id]
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        let outerScroll = app.scrollViews.firstMatch
+        for _ in 0..<6 where !control.isHittable {
+            let forward = control.frame.midY > outerScroll.frame.midY
+            // Drag the outer margin, outside the game viewport, so revealing
+            // tools does not accidentally scroll the collection itself.
+            let start = outerScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: forward ? 0.8 : 0.2))
+            let end = outerScroll.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: forward ? 0.2 : 0.8))
+            start.press(forDuration: 0.1, thenDragTo: end)
+        }
+        XCTAssertTrue(control.isHittable)
+        control.tap()
+    }
+
+    private func tapItem(_ id: Int) {
+        let item = app.buttons["Collection item \(id)"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+    #else
+    func testRemoteCompactViewportClipsPreviousRowDuringReveal() {
+        // A 52-point viewport fits one 44-point row plus padding. Each reveal
+        // fully clips the previous native proxy, exercising the nil-focus handoff.
+        for (item, offset) in [(4, 52), (7, 104)] {
+            XCUIRemote.shared.press(.down)
+            expect("focused-status", "Focused: Item \(item)")
+            expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
+        }
+        for (item, offset) in [(4, 60), (1, 8)] {
+            XCUIRemote.shared.press(.up)
+            expect("focused-status", "Focused: Item \(item)")
+            expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
+        }
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 0)
+        XCUIRemote.shared.press(.select)
+        expect("selected-item-status", "Selected: Item 1 (1)")
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        expectBoundedPool()
+    }
+
+    func testRemoteCrossesUnrealizedRowsAndSelects() {
+        // These are native Remote events, not the demo's navigation buttons.
+        for row in 1...8 {
+            XCUIRemote.shared.press(.down)
+            expect("focused-status", "Focused: Item \(row * 3 + 1)")
+            expectBoundedPool()
+        }
+        expectOffsetChange()
+        XCUIRemote.shared.press(.right)
+        expect("focused-status", "Focused: Item 26")
+        XCUIRemote.shared.press(.select)
+        expect("selected-item-status", "Selected: Item 26 (1)")
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        for row in (0..<8).reversed() {
+            XCUIRemote.shared.press(.up)
+            expect("focused-status", "Focused: Item \(row * 3 + 2)")
+        }
+        XCUIRemote.shared.press(.left)
+        expect("focused-status", "Focused: Item 1")
+        expectBoundedPool()
+    }
+    #endif
+
+    #if os(tvOS)
+    private func enterInventory() {
+        // UIKit may start on a SwiftUI tool outside the game. Enter with native
+        // Remote events, as in EntityLayout, then normalize to the first cell.
+        func index() -> Int? {
+            let label = app.staticTexts["focused-status"].label
+            guard label.hasPrefix("Focused: Item ") else { return nil }
+            return Int(label.split(separator: " ").last ?? "")
+        }
+        for _ in 0..<3 where index() == nil {
+            XCUIRemote.shared.press(.up)
+            let expectation = XCTNSPredicateExpectation(predicate:
+                NSPredicate(format: "label BEGINSWITH %@", "Focused: Item "),
+                object: app.staticTexts["focused-status"])
+            _ = XCTWaiter.wait(for: [expectation], timeout: 3)
+        }
+        while let current = index(), current > 3 {
+            XCUIRemote.shared.press(.up)
+            expect("focused-status", "Focused: Item \(current - 3)")
+        }
+        while let current = index(), current > 1 {
+            XCUIRemote.shared.press(.left)
+            expect("focused-status", "Focused: Item \(current - 1)")
+        }
+    }
+    #endif
+
+    private func expectBoundedPool(file: StaticString = #filePath, line: UInt = #line) {
+        let realized = metric("realized-count-status", prefix: "Realized: ", file: file, line: line)
+        let pooled = metric("pooled-count-status", prefix: "Pooled: ", file: file, line: line)
+        XCTAssertGreaterThan(realized, 0, file: file, line: line)
+        XCTAssertLessThanOrEqual(realized, pooled, file: file, line: line)
+        XCTAssertLessThanOrEqual(pooled, 48, file: file, line: line)
+        expectMetric("capacity-status", prefix: "Capacity: ", equals: 48, file: file, line: line)
+        expect("error-status", "Error: None", file: file, line: line)
+    }
+
+    private func metric(_ id: String, prefix: String,
+                        file: StaticString = #filePath, line: UInt = #line) -> Int {
+        let text = app.staticTexts[id]
+        XCTAssertTrue(text.waitForExistence(timeout: 5), file: file, line: line)
+        guard let value = Self.numericMetric(text.label, prefix: prefix) else {
+            XCTFail("Unexpected metric: \(text.label)", file: file, line: line)
+            return -1
+        }
+        return value
+    }
+
+    nonisolated private static func numericMetric(_ label: String, prefix: String) -> Int? {
+        guard label.hasPrefix(prefix) else { return nil }
+        // SwiftUI localizes numeric Text interpolation, including grouping marks
+        // and non-ASCII decimal digits. Compare the numeric value, not its spelling.
+        let digits = label.dropFirst(prefix.count).compactMap(\.wholeNumberValue).map(String.init).joined()
+        return Int(digits)
+    }
+
+    private func expectMetric(_ id: String, prefix: String, equals value: Int,
+                              file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { object, _ in
+            guard let text = object as? XCUIElement else { return false }
+            return Self.numericMetric(text.label, prefix: prefix) == value
+        }, object: app.staticTexts[id])
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: predicateTimeout), .completed, file: file, line: line)
+    }
+
+    private func expectOffsetChange(file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate:
+            NSPredicate(format: "label != %@", "Scroll offset: 0,0"),
+            object: app.staticTexts["scroll-offset-status"])
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: predicateTimeout), .completed, file: file, line: line)
+    }
+
+    private func expect(_ id: String, _ value: String,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", value),
+            object: app.staticTexts[id])
+        let result = XCTWaiter.wait(for: [expectation], timeout: predicateTimeout)
+        if result != .completed {
+            let actual = app.staticTexts[id].label
+            // Accessibility snapshots can complete after the waiter's deadline
+            // on a busy simulator host. Confirm a mismatch before reporting it.
+            guard actual != value else { return }
+            print("FOCUS DIAGNOSTIC expected \(id)=\(value), actual=\(actual)")
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "Collection focus mismatch"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+            print(app.debugDescription)
+            XCTFail("Expected \(id)=\(value), actual=\(actual)", file: file, line: line)
+        }
+    }
+}

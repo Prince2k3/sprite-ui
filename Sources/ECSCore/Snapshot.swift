@@ -52,6 +52,7 @@ public enum ComponentRegistry {
         entries.add(Entry(EntityLayoutComponent.self, name: defaultName(EntityLayoutComponent.self)))
         entries.add(Entry(EntityLayoutItemComponent.self, name: defaultName(EntityLayoutItemComponent.self)))
         entries.add(Entry(ScrollContainerComponent.self, name: defaultName(ScrollContainerComponent.self)))
+        entries.add(Entry(EntityCollectionComponent.self, name: defaultName(EntityCollectionComponent.self)))
         entries.add(Entry(AccessibilityComponent.self, name: defaultName(AccessibilityComponent.self)))
         return Mutex(entries)
     }()

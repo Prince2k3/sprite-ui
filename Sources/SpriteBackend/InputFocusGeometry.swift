@@ -47,6 +47,12 @@ extension SpriteRenderer {
             var frames: [Entity.ID: (entity: Entity, frame: CGRect, witness: CGPoint)] = [:]
 
             func visit(_ entity: Entity, owner inherited: Entity?, colliderAncestor: Bool) {
+                // A logical collection item can disable navigation for its entire
+                // cell, including descendants with their own input target. Pointer
+                // targeting remains independent. Foreign/reparented cells opt out
+                // of collection policy through the source ownership check.
+                if let source = entity.parent?.components[EntityCollectionStorage.self]?.source,
+                   !source.allowsFocus(for: entity) { return }
                 guard isVisible(entity, inViewport: viewport.id),
                       let native = node(for: entity), focusPresentationAllows(Self.contentRoot(native)) else { return }
                 let owner: Entity?

@@ -159,18 +159,25 @@ final class TVEntityFocus {
         let viewportRect: CGRect?
         let camera: ObjectIdentifier?
         let cameraActivation: UInt64?
+        let collectionTarget: EntityCollectionNavigationTarget?
     }
     private var nativeRequests = TVFocusRequestQueue<NativeFocusRequest>()
     private var requestedKey: EntityFocusSession.Key? { nativeRequests.request?.key }
+    private enum ScrollFocusTarget: Equatable {
+        case entity(EntityFocusSession.Key)
+        case collection(EntityCollectionNavigationTarget)
+    }
     private struct ScrollFocusRequest: Equatable {
         let source: NativeFocusRequest
-        let destination: EntityFocusSession.Key
+        let destination: ScrollFocusTarget
         let direction: EntityFocusDirection
         let controllerRevision: UInt64
     }
     private var pendingScrollFocus: ScrollFocusRequest?
     private var scrollFocusDestination: EntityFocusSession.Key?
     private var revealingScrollFocus = false
+    private var revealingCollectionFocus: EntityCollectionNavigationTarget?
+    private var scrollFocusSource: EntityFocusSession.Key?
     private var controllerID: ObjectIdentifier?
     private var controllerEnabled = false
     private struct GuideSpec: Equatable {
@@ -271,19 +278,30 @@ final class TVEntityFocus {
 
     private func queueScrollFocus(from source: EntityFocusProxy, direction: EntityFocusDirection,
                                   controller: EntityFocusController) -> Bool {
-        guard source.isFocused, source.canBecomeFocused,
-              let destination = controller.navigationDestination(from: source.key, direction: direction),
-              destination != source.key, proxies[destination]?.canBecomeFocused != true,
-              let entity = view?.host?.world.entity(withID: destination.entityID),
-              let stamp = nativeRequest(for: source.key) else { return false }
-        var ancestor = entity.parent
-        var canReveal = false
-        while let item = ancestor {
-            if let scroll = item.components[ScrollContainerComponent.self], scroll.isEnabled,
-               scroll.scrollsToFocusedEntity, !scroll.axes.isEmpty { canReveal = true }
-            ancestor = item.parent
+        guard source.isFocused, source.canBecomeFocused, let stamp = nativeRequest(for: source.key) else { return false }
+        let destination: ScrollFocusTarget
+        if let target = controller.collectionNavigationTarget(from: source.key, direction: direction) {
+            guard controller.permitsCollectionFocus(target, inViewport: source.key.viewportID) else { return false }
+            // Pure queries return nil for unseen cells; do not let UIKit wrap the
+            // currently realized subset while a logical neighbor exists.
+            if let key = controller.navigationDestination(from: source.key, direction: direction),
+               proxies[key]?.canBecomeFocused == true { return false }
+            guard target.canReveal else { return false }
+            destination = .collection(target)
+        } else {
+            guard let key = controller.navigationDestination(from: source.key, direction: direction),
+                  key != source.key, proxies[key]?.canBecomeFocused != true,
+                  let entity = view?.host?.world.entity(withID: key.entityID) else { return false }
+            var ancestor = entity.parent
+            var canReveal = false
+            while let item = ancestor {
+                if let scroll = item.components[ScrollContainerComponent.self], scroll.isEnabled,
+                   scroll.scrollsToFocusedEntity, !scroll.axes.isEmpty { canReveal = true }
+                ancestor = item.parent
+            }
+            guard canReveal else { return false }
+            destination = .entity(key)
         }
-        guard canReveal else { return false }
         let request = ScrollFocusRequest(source: stamp, destination: destination, direction: direction,
                                          controllerRevision: controller.nativeFocusRequestRevision)
         guard pendingScrollFocus != request else { return true }
@@ -294,27 +312,68 @@ final class TVEntityFocus {
             guard let controller, view?.host?.focusNavigation === controller,
                   controller.nativeFocusRequestRevision == request.controllerRevision,
                   nativeRequest(for: request.source.key) == request.source,
-                  proxies[request.source.key]?.isFocused == true,
-                  controller.navigationDestination(from: request.source.key, direction: request.direction) == request.destination else { return }
-            scrollFocusDestination = request.destination
-            revealingScrollFocus = true
-            _ = controller.requestNavigationFocus(request.destination)
-            revealingScrollFocus = false
-            if !hasPendingFocus(request.destination) { scrollFocusDestination = nil }
+                  proxies[request.source.key]?.isFocused == true else { return }
+            switch request.destination {
+            case .entity(let key):
+                guard controller.collectionNavigationTarget(from: request.source.key, direction: request.direction) == nil,
+                      controller.navigationDestination(from: request.source.key, direction: request.direction) == key else { return }
+                scrollFocusDestination = key
+            case .collection(let target):
+                guard target.isCurrent,
+                      controller.collectionNavigationTarget(from: request.source.key, direction: request.direction) == target,
+                      controller.permitsCollectionFocus(target, inViewport: request.source.key.viewportID) else { return }
+            }
+            switch request.destination {
+            case .entity(let key):
+                revealingScrollFocus = true
+                _ = controller.requestNavigationFocus(key)
+                revealingScrollFocus = false
+                if !hasPendingFocus(key) { scrollFocusDestination = nil }
+            case .collection(let target):
+                _ = try? controller.requestCollectionNavigationFocus(target, inViewport: request.source.key.viewportID)
+            }
         }
         return true
+    }
+
+    /// The shared selection path also calls this for explicit-ID and controller
+    /// moves. Only a live, scoped ticket may bridge removal of the old proxy.
+    func beginCollectionFocusReveal(_ target: EntityCollectionNavigationTarget, inViewport viewport: String) -> Bool {
+        guard !stopped, !revealingScrollFocus, target.canReveal, let view, view.window != nil, view.isNativeSurfaceVisible,
+              let controller = view.host?.focusNavigation,
+              controller.permitsCollectionFocus(target, inViewport: viewport), let container = target.container else { return false }
+        revealingScrollFocus = true
+        revealingCollectionFocus = target
+        // This key records intent only; it never creates an activation proxy.
+        scrollFocusSource = session.focusedKey ?? .init(entityID: container.id, viewportID: viewport)
+        scrollFocusDestination = nil
+        return true
+    }
+
+    func endCollectionFocusReveal(_ target: EntityCollectionNavigationTarget) {
+        // Cancellation from Menu/external focus must not be overwritten by the
+        // selection's eventual unwind or by a newer request from a callback.
+        guard revealingCollectionFocus == target else { return }
+        if let request = nativeRequests.request, request.collectionTarget == target {
+            scrollFocusDestination = request.key
+        }
+        revealingScrollFocus = false
+        revealingCollectionFocus = nil
+        scrollFocusSource = nil
     }
 
     /// Requests are coalesced onto the next main-queue turn. The validated queue
     /// keeps intent until UIKit confirms focus or input/lifecycle policy cancels it.
     @discardableResult
-    func requestFocus(_ key: EntityFocusSession.Key) -> Bool {
+    func requestFocus(_ key: EntityFocusSession.Key, collectionTarget: EntityCollectionNavigationTarget? = nil) -> Bool {
         guard !stopped, !requestingFocus, let view, view.window != nil, view.isNativeSurfaceVisible,
               session.acceptsInput, let controller = view.host?.focusNavigation, controller.isEnabled else { return false }
         requestingFocus = true
+        // A newer explicit request supersedes a not-yet-applied scroll movement.
+        pendingScrollFocus = nil
         defer { requestingFocus = false }
         synchronize()
-        let request = nativeRequest(for: key)
+        let request = nativeRequest(for: key, collectionTarget: collectionTarget)
         guard let request, let proxy = proxies[key] else { return false }
         if proxy.isFocused {
             nativeRequests.invalidate()
@@ -328,13 +387,16 @@ final class TVEntityFocus {
         return false
     }
 
-    private func nativeRequest(for key: EntityFocusSession.Key) -> NativeFocusRequest? {
+    private func nativeRequest(for key: EntityFocusSession.Key, collectionTarget: EntityCollectionNavigationTarget? = nil) -> NativeFocusRequest? {
         guard !stopped, let view, let host = view.host, host.nativeView === view,
               view.entityFocus === self, view.window != nil, view.isNativeSurfaceVisible,
               session.acceptsInput, let controller = host.focusNavigation, controller.isEnabled,
               controller.host === host, controller.permitsNativeFocus(key),
               let proxy = proxies[key], proxy.window != nil, proxy.canBecomeFocused,
               let entity = host.world.entity(withID: key.entityID) else { return nil }
+        if let collectionTarget {
+            guard collectionTarget.isCurrent, controller.permitsCollectionFocus(collectionTarget, inViewport: key.viewportID) else { return nil }
+        }
         var hierarchy: [AncestorStamp] = []
         var ancestor: Entity? = entity
         while let item = ancestor {
@@ -349,7 +411,8 @@ final class TVEntityFocus {
                                   hierarchy: hierarchy, inputTarget: host.renderer.inputTargetRevision(of: entity),
                                   visibility: host.renderer.visibilityRevision(of: entity, inViewport: key.viewportID),
                                   viewport: viewport, viewportRect: host.renderer.viewportRect(id: key.viewportID),
-                                  camera: camera.map(ObjectIdentifier.init), cameraActivation: camera?.activationRevision)
+                                  camera: camera.map(ObjectIdentifier.init), cameraActivation: camera?.activationRevision,
+                                  collectionTarget: collectionTarget)
     }
 
     private func scheduleNativeFocus() {
@@ -360,6 +423,9 @@ final class TVEntityFocus {
     func cancelPendingFocus() {
         pendingScrollFocus = nil
         scrollFocusDestination = nil
+        revealingCollectionFocus = nil
+        scrollFocusSource = nil
+        revealingScrollFocus = false
         nativeRequests.invalidate()
         view?.host?.focusNavigation?.invalidateNativeFocusRequests()
     }
@@ -382,14 +448,14 @@ final class TVEntityFocus {
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
         synchronize()
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
-        let latest = nativeRequest(for: request.key)
+        let latest = nativeRequest(for: request.key, collectionTarget: request.collectionTarget)
         guard nativeRequests.isCurrent(revision), latest == request,
               let proxy = proxies[request.key], let controller = host.focusNavigation else { return }
         // Reset SwiftUI's enclosing focus scope before reevaluating its preferred
         // path. Keep requestedKey alive if that reset completes asynchronously.
         controller.requestKeyboardFocus?()
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
-        guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key) == request,
+        guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request,
               let window = view.window else { return }
         let system = UIFocusSystem(for: window)
         guard let system else { return }
@@ -400,7 +466,7 @@ final class TVEntityFocus {
         window.setNeedsFocusUpdate()
         system.requestFocusUpdate(to: window)
         system.updateFocusIfNeeded()
-        guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key) == request else { return }
+        guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request else { return }
         guard proxy.isFocused else { awaitingConfirmation = true; return }
         session.focus(request.key)
         controller.nativeFocusDidChange()
@@ -483,11 +549,19 @@ final class TVEntityFocus {
         // Scrolling can temporarily remove the old native focus item before the
         // revealed proxy acquires focus. Preserve only this validated handoff;
         // an actual external item, Menu, detachment, or changed policy still wins.
-        let preservesScrollHandoff = context.nextFocusedItem == nil && scrollFocusDestination.map { key in
+        let preservesCollectionHandoff: Bool
+        if revealingScrollFocus, let target = revealingCollectionFocus, let source = scrollFocusSource,
+           let controller = view?.host?.focusNavigation {
+            preservesCollectionHandoff = controller.permitsCollectionFocus(target, inViewport: source.viewportID)
+        } else { preservesCollectionHandoff = false }
+        let preservesScrollHandoff = context.nextFocusedItem == nil && (preservesCollectionHandoff || scrollFocusDestination.map { key in
             guard let controller = view?.host?.focusNavigation, controller.permitsNativeFocus(key) else { return false }
-            return revealingScrollFocus || (nativeRequests.request.map { $0.key == key && nativeRequest(for: key) == $0 } ?? false)
-        } == true
-        if TVFocusPolicy.shouldCancelPendingFocus(pending: requestedKey ?? scrollFocusDestination, next: next?.key,
+            return revealingScrollFocus || (nativeRequests.request.map { $0.key == key && nativeRequest(for: key, collectionTarget: $0.collectionTarget) == $0 } ?? false)
+        } == true)
+        // Distinguish a nil transition from an external native item, whose key is
+        // also nil in this adapter. External focus always cancels reveal intent.
+        let externalHandoff = context.nextFocusedItem != nil && next == nil
+        if externalHandoff || TVFocusPolicy.shouldCancelPendingFocus(pending: requestedKey ?? scrollFocusDestination ?? scrollFocusSource, next: next?.key,
                                                   applying: applyingNativeFocus, preservingScrollHandoff: preservesScrollHandoff) {
             cancelPendingFocus()
         }
@@ -498,7 +572,7 @@ final class TVEntityFocus {
         // A SwiftUI scope reset may confirm on a later update cycle. Preserve
         // revisions during synchronous application; retire delayed confirmation.
         if !applyingNativeFocus, let next, let request = nativeRequests.request,
-           request.key == next.key, nativeRequest(for: next.key) == request,
+           request.key == next.key, nativeRequest(for: next.key, collectionTarget: request.collectionTarget) == request,
            session.isCurrentFocus(next.key) {
             cancelPendingFocus()
             view?.host?.focusNavigation?.refresh()
@@ -639,7 +713,10 @@ private final class EntityFocusProxy: UIControl {
         if !menu.isEmpty {
             cancelSelection()
             let eligible = navigation?.isEnabled == true && isFocused && canBecomeFocused
-            if eligible { session?.focus(key) }
+            if eligible {
+                navigation?.host?.nativeView?.entityFocus?.cancelPendingFocus()
+                session?.focus(key)
+            }
             consumedMenu = menuPress.begin(canHandle: eligible && session?.isCurrentFocus(key) == true)
         }
         if !select.isEmpty {
