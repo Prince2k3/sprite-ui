@@ -239,9 +239,16 @@ extension Entity {
 extension SpriteRenderer {
     static let emitterNodeName = "__emitter"
     static let burstNodeName = "__burst"
+    private static let suppressedParticleBurstIDsKey = "__ecsSuppressedParticleBurstIDs"
 
     static let particleBinding = Binding<ParticleEmitterComponent>(
         apply: { new, old, node, animator in
+            let scene = animator.renderer
+            if scene.accessibilitySettings.reduceMotion {
+                removeMotionParticles(from: node)
+                // The renderer still records `new` as applied, consuming its burst ID.
+                return
+            }
             let existing = node.childNode(withName: emitterNodeName) as? SKEmitterNode
             guard let emitter = new else {
                 // Let what's already out finish; just stop making more.
@@ -252,7 +259,6 @@ extension SpriteRenderer {
                 }
                 return
             }
-            let scene = animator.renderer
             if emitter.isEmitting {
                 let stream: SKEmitterNode
                 if let existing {
@@ -272,7 +278,8 @@ extension SpriteRenderer {
             }
 
             let isNewBurst = old.map { $0.burstID != emitter.burstID } ?? (emitter.burstID != 0)
-            if isNewBurst, emitter.burstCount > 0 {
+            if isNewBurst, emitter.burstCount > 0,
+               !scene.consumeSuppressedParticleBurst(emitter, for: animator.entityID) {
                 let burst = SKEmitterNode()
                 burst.name = burstNodeName
                 configure(burst, emitter)
@@ -288,6 +295,59 @@ extension SpriteRenderer {
             }
         }
     )
+
+    /// Keep consumption on the stable entity node so masking does not reset it.
+    /// Several callback transactions can leave distinct suppressed IDs pending.
+    func recordSuppressedParticleBurst(_ emitter: ParticleEmitterComponent, for id: Entity.ID) {
+        guard emitter.burstCount > 0,
+              let entity = world.entity(withID: id), let node = node(for: entity) else { return }
+        var ids = node.userData?[Self.suppressedParticleBurstIDsKey] as? [Int: Int] ?? [:]
+        ids[emitter.burstID, default: 0] += 1
+        if node.userData == nil { node.userData = NSMutableDictionary() }
+        node.userData?[Self.suppressedParticleBurstIDsKey] = ids
+    }
+
+    private func consumeSuppressedParticleBurst(_ emitter: ParticleEmitterComponent, for id: Entity.ID) -> Bool {
+        guard let entity = world.entity(withID: id), let node = node(for: entity),
+              var ids = node.userData?[Self.suppressedParticleBurstIDsKey] as? [Int: Int] else { return false }
+        if let count = ids[emitter.burstID] {
+            ids[emitter.burstID] = count > 1 ? count - 1 : nil
+            if ids.isEmpty {
+                node.userData?.removeObject(forKey: Self.suppressedParticleBurstIDsKey)
+            } else {
+                node.userData?[Self.suppressedParticleBurstIDsKey] = ids
+            }
+            return true
+        }
+        // A different request superseded the suppressed pending writes.
+        node.userData?.removeObject(forKey: Self.suppressedParticleBurstIDsKey)
+        return false
+    }
+
+    /// Reapply streaming state without treating the latest burst as a new request.
+    /// Includes entities without a component so retired, fading streams are cleared.
+    func refreshReducedMotionParticles() {
+        for entity in [world.root] + Array(world.allEntities) {
+            guard let node = node(for: entity) else { continue }
+            let content = Self.contentRoot(node)
+            if accessibilitySettings.reduceMotion {
+                node.userData?.removeObject(forKey: Self.suppressedParticleBurstIDsKey)
+                Self.removeMotionParticles(from: content)
+            } else if let emitter = entity.components[ParticleEmitterComponent.self] {
+                Self.particleBinding.apply(emitter, emitter, content,
+                    Animator(renderer: self, entityID: entity.id, transaction: nil))
+            }
+        }
+    }
+
+    private static func removeMotionParticles(from node: SKNode) {
+        for emitter in node.children.compactMap({ $0 as? SKEmitterNode }) {
+            emitter.particleBirthRate = 0
+            emitter.resetSimulation()
+            emitter.removeAllActions()
+            emitter.removeFromParent()
+        }
+    }
 
     /// Copies an emitter's look and motion onto a node.
     static func configure(_ node: SKEmitterNode, _ emitter: ParticleEmitterComponent) {

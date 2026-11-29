@@ -4,6 +4,8 @@
 /// Like RealityKit, the component applies to the whole subtree: put it on a parent and
 /// its children become targets too. A descendant with its own component overrides it,
 /// so `InputTargetComponent(isEnabled: false)` opts a child out.
+/// Add ``AccessibilityComponent`` separately to describe the entity for assistive
+/// technologies. Accessibility labels and actions do not require a pointer target.
 ///
 /// The backend uses explicit collision shapes, then physics shapes. Sprite bounds
 /// remain a compatibility fallback for hierarchies without a collider.
@@ -52,7 +54,8 @@ public enum InputEvents {
         }
     }
 
-    /// Published once when Select is released on the still-focused target.
+    /// Published once when Select is released on the still-focused target, or when
+    /// an accessible button receives its default assistive activation.
     /// Cancellation or a changed/disabled target never activates the replacement.
     public struct Activated: Event {
         public let entity: Entity

@@ -7,6 +7,8 @@ public extension View {
     /// controller. Use one controller per host and `isActive` for menu scopes.
     /// Pointer buttons are observed without consuming gestures or button clicks.
     /// Gamepads are sampled at 60 Hz; controls held on activation must go neutral.
+    /// Interactive entity accessibility focus temporarily owns input, so an
+    /// assistive activation cannot also trigger a native gameplay binding.
     /// On watchOS this scopes virtual input only; native devices are unavailable
     /// and controller feedback reports unsupported.
     /// Pass `hinge` to opt in to calibrated `.hinge` samples. Raw hinge telemetry
@@ -263,6 +265,7 @@ final class GameInputSession {
 #endif
         // Stop and reject feedback before cancellation callbacks can request it.
         var acceptsInput = availability.acceptsInput && host?.levelInputBlocked != true
+            && host?.entityAccessibility.ownsInteraction != true
 #if os(tvOS)
         // Native focus owns navigation and Select; polled gameplay bindings
         // must not also act on the same remote press.

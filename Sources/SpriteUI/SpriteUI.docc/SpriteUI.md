@@ -48,6 +48,7 @@ parts use SpriteUI. Apple's original assets retain their own license.
 
 ### Add controls and adapt the screen
 
+- <doc:entity-accessibility>
 - <doc:input-actions-and-controllers>
 - <doc:player-input-sessions-and-feedback>
 - <doc:manipulating-entities>

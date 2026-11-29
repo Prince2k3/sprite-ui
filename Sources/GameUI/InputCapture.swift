@@ -135,6 +135,7 @@ extension GameHost {
         guard !isCancellingInputs else { return }
         isCancellingInputs = true
         defer { isCancellingInputs = false }
+        entityAccessibility.cancel()
         for contact in inputContacts.values { contact.cancelled = true }
         inputContacts.removeAll()
 #if os(watchOS)

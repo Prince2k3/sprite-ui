@@ -281,9 +281,18 @@ extension SpriteRenderer {
                 entity.components.set(camera)
             }
             if let cameraNode = node(for: entity)?.childNode(withName: Self.cameraNodeName) {
-                let shake = camera.shakeOffset(at: time)
+                let shake = accessibilitySettings.reduceMotion ? .zero : camera.shakeOffset(at: time)
                 cameraNode.position = CGPoint(x: CGFloat(shake.x), y: CGFloat(shake.y))
             }
+        }
+    }
+
+    /// Clear displacement even for disabled cameras or a paused world. Trauma is
+    /// simulation state and continues to decay only in the normal camera update.
+    func refreshReducedMotionCameraPresentation() {
+        guard accessibilitySettings.reduceMotion else { return }
+        for entity in [world.root] + Array(world.allEntities) {
+            node(for: entity)?.childNode(withName: Self.cameraNodeName)?.position = .zero
         }
     }
 

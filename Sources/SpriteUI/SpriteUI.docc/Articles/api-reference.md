@@ -62,6 +62,16 @@ with <doc:getting-started> or <doc:spriteui-tutorials> instead.
 - ``SpriteUI/ManipulationSession``
 - ``SpriteUI/ManipulationEvents``
 
+### Entity accessibility
+
+See <doc:entity-accessibility> for semantic roles, activation and adjustment
+events, Reduce Motion, and the standalone all-platform sample.
+
+- ``SpriteUI/AccessibilityComponent``
+- ``SpriteUI/AccessibilityEvents``
+- ``SpriteUI/GameAccessibilitySettings``
+- ``SpriteUI/InputEvents``
+
 ### Input actions and controllers
 
 - ``SpriteUI/InputController``

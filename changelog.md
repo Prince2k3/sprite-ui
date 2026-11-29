@@ -9,6 +9,30 @@ type: permanent
 
 # Changelog
 
+## Unreleased
+
+- Add `AccessibilityComponent` for entity labels, values, hints, roles, selected
+  state, named actions, and reading priority. `GameView` exposes projected
+  semantics without requiring pointer targeting or collision shapes.
+- Route assistive button activation through `InputEvents.Activated`, and provide
+  typed accessibility focus and adjustable/custom-action events. Revalidate
+  retained actions across visibility changes, pooling, removal, and restore.
+- Respect system Reduce Motion and additive `.gameAccessibilitySettings` overrides:
+  suppress camera shake and particle effects without changing simulation, and
+  consume suppressed bursts so they do not replay when motion resumes.
+- Suppress native gameplay bindings while interactive assistive focus owns a
+  `GameView`, using existing cancellation and neutral-resume safety; read-only
+  text focus does not claim input.
+- Document entity accessibility roles, labels, values, custom actions, lifecycle
+  behavior, and automatic snapshot registration in the DocC guide.
+- Explain automatic Reduce Motion propagation and the read-only
+  `GameViewContent.accessibilitySettings`: particle effects and camera shake
+  are suppressed without changing the gameplay clock or physics.
+- Add an engine-only treasure accessibility sample for iOS, iPadOS, Mac Catalyst,
+  macOS, tvOS, visionOS, and watchOS, with native SwiftUI controls and shared
+  XcodeGen schemes. Include iOS UI tests for the semantic tree and touch routing;
+  true VoiceOver activation and adjustment still require manual checks.
+
 ## 0.5.2 — 2026-11-28
 
 - Add automatic tvOS directional entity focus and Select activation in `GameView`,

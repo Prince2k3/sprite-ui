@@ -47,6 +47,7 @@ public enum ComponentRegistry {
         entries.add(Entry(Transform.self, name: defaultName(Transform.self)))
         entries.add(Entry(TransformInterpolationComponent.self, name: defaultName(TransformInterpolationComponent.self)))
         entries.add(Entry(InputTargetComponent.self, name: defaultName(InputTargetComponent.self)))
+        entries.add(Entry(AccessibilityComponent.self, name: defaultName(AccessibilityComponent.self)))
         return Mutex(entries)
     }()
 

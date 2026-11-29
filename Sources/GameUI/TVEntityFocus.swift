@@ -44,6 +44,7 @@ final class TVEntityFocus {
         let available = view.window != nil && view.isNativeSurfaceVisible && session.acceptsInput
         let regions = available ? host.renderer.inputFocusRegions() : []
         session.update(regions)
+        let semanticRegions = host.renderer.accessibilityRegions()
         let keys = Set(regions.map { EntityFocusSession.Key(entityID: $0.entity.id, viewportID: $0.viewportID) })
         var changed = false
         for key in Array(proxies.keys) where !keys.contains(key) {
@@ -59,6 +60,22 @@ final class TVEntityFocus {
             }
             proxy.frame = region.frame
             proxy.accessibilityLabel = region.entity.name.isEmpty ? "Game item" : region.entity.name
+            // Explicit semantics are presented by the shared accessibility overlay.
+            // Keep the native proxy for remote navigation without a duplicate AX item.
+            var ancestor: Entity? = region.entity
+            var semanticOwner: Entity?
+            var hidden = false
+            while let item = ancestor {
+                if let semantics = item.components[AccessibilityComponent.self] {
+                    hidden = hidden || semantics.isHidden
+                    if semanticOwner == nil { semanticOwner = item }
+                }
+                ancestor = item.parent
+            }
+            let replaced = semanticRegions.contains {
+                $0.entity === semanticOwner && $0.viewportID == region.viewportID
+            }
+            proxy.isAccessibilityElement = !hidden && !replaced
             proxy.isEnabled = session.isEligible(key)
             if !proxy.isEnabled { proxy.cancelSelection() }
         }

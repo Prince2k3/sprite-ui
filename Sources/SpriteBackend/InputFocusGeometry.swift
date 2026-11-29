@@ -209,3 +209,96 @@ private func focusCollisionBounds(_ shape: CollisionShape) -> CGRect? {
         return CGRect(x: CGFloat(min.x), y: CGFloat(min.y), width: CGFloat(max.x - min.x), height: CGFloat(max.y - min.y))
     }
 }
+
+/// A semantic item projected into the GameView's top-left surface coordinates.
+/// No pointer target or collision shape is required. An explicit collider supplies
+/// geometry when the entity has no artwork components of its own.
+@_spi(Backend) public struct EntityAccessibilityRegion {
+    public let entity: Entity
+    public let viewportID: String
+    public let component: AccessibilityComponent
+    public let frame: CGRect
+    public let activationPoint: CGPoint
+}
+
+extension SpriteRenderer {
+    /// Accessibility uses visible sprite, text, shape and filled tile geometry.
+    /// A parent's component combines its artwork, stopping at nested semantic
+    /// items. Hidden semantic ancestors prune the subtree. Read-only panes are
+    /// excluded to avoid duplicate interaction routes in presentation mirrors.
+    /// Frames are conservative rectangles; masks require a visible witness from
+    /// a bounded 7-by-7 sample grid. Tiny exposed fragments may be omitted.
+    /// Arbitrary opaque artwork is not treated as a modal input barrier.
+    @_spi(Backend) public func accessibilityRegions() -> [EntityAccessibilityRegion] {
+        guard world.root.components.has(AccessibilityComponent.self)
+            || world.allEntities.contains(where: { $0.components.has(AccessibilityComponent.self) }) else { return [] }
+        var result: [EntityAccessibilityRegion] = []
+        for viewport in resolvedViewports where viewport.isInteractive {
+            guard let clip = viewportRect(id: viewport.id) else { continue }
+            var frames: [Entity.ID: (Entity, CGRect, CGPoint)] = [:]
+            func visit(_ entity: Entity, owner inherited: Entity?) {
+                guard isVisible(entity, inViewport: viewport.id),
+                      let native = node(for: entity), focusPresentationAllows(Self.contentRoot(native)),
+                      entity.components[AccessibilityComponent.self]?.isHidden != true else { return }
+                let owner = entity.components[AccessibilityComponent.self] != nil ? entity : inherited
+                if let owner, entity !== world.root, !hasDecorativeBackground(entity) {
+                    let visuals = focusPrimitives(entity, node: native, collider: nil, colliderAncestor: false)
+                    let hasArtwork = entity.components.has(SpriteComponent.self) || entity.components.has(TextComponent.self)
+                        || entity.components.has(ShapeComponent.self) || entity.components.has(TileMapComponent.self)
+                    let primitives = !hasArtwork
+                        ? focusPrimitives(entity, node: native, collider: entity.queryCollider, colliderAncestor: false) : visuals
+                    for primitive in primitives {
+                        guard let projected = focusFrame(primitive, inViewport: viewport.id) else { continue }
+                        let frame = projected.intersection(clip)
+                        guard focusValidFrame(frame) else { continue }
+                        func accepts(_ point: CGPoint) -> Bool {
+                            guard self.viewport(at: point)?.id == viewport.id,
+                                  let scene = scenePoint(fromView: point, inViewport: viewport.id),
+                                  isPointVisible(scene, throughMasksOf: entity) else { return false }
+                            let local = primitive.node.convert(CGPoint(x: CGFloat(scene.x), y: CGFloat(scene.y)), from: self)
+                            return primitive.contains(local)
+                        }
+                        var witness: CGPoint?
+                        let center = CGPoint(x: frame.midX, y: frame.midY)
+                        if accepts(center) { witness = center }
+                        if witness == nil {
+                            for row in 0..<7 {
+                                for col in 0..<7 {
+                                    let point = CGPoint(x: frame.minX + frame.width * CGFloat(2 * col + 1) / 14,
+                                                        y: frame.minY + frame.height * CGFloat(2 * row + 1) / 14)
+                                    if accepts(point) { witness = point; break }
+                                }
+                                if witness != nil { break }
+                            }
+                        }
+                        guard let witness else { continue }
+                        if let previous = frames[owner.id] {
+                            frames[owner.id] = (owner, previous.1.union(frame), previous.2)
+                        } else { frames[owner.id] = (owner, frame, witness) }
+                    }
+                }
+                for child in entity.children { visit(child, owner: owner) }
+            }
+            visit(world.root, owner: nil)
+            result += frames.values.compactMap { entity, frame, witness in
+                guard var semantics = entity.components[AccessibilityComponent.self] else { return nil }
+                if semantics.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { semantics.label = entity.name }
+                guard !semantics.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                var actionIDs: Set<String> = []
+                semantics.actions = semantics.actions.filter {
+                    !$0.id.isEmpty && !$0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && actionIDs.insert($0.id).inserted
+                }
+                return .init(entity: entity, viewportID: viewport.id, component: semantics,
+                             frame: frame, activationPoint: witness)
+            }
+        }
+        return result.sorted {
+            let a = $0.component.sortPriority.isFinite ? $0.component.sortPriority : 0
+            let b = $1.component.sortPriority.isFinite ? $1.component.sortPriority : 0
+            if a != b { return a > b }
+            if $0.frame.minY != $1.frame.minY { return $0.frame.minY < $1.frame.minY }
+            if $0.frame.minX != $1.frame.minX { return $0.frame.minX < $1.frame.minX }
+            return $0.entity.id == $1.entity.id ? $0.viewportID < $1.viewportID : $0.entity.id < $1.entity.id
+        }
+    }
+}

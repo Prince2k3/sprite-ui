@@ -24,6 +24,9 @@ public struct GameViewContent {
     /// Native samples require a physical hinge with an OS-supported sensor.
     /// Sampling pauses with presentation; angle is measured in radians.
     public var hingeState: GameHingeState? { hingeStore.state }
+    /// Host accessibility preferences, including the system Reduce Motion setting.
+    /// Use this to adapt game-specific presentation without changing simulation.
+    public var accessibilitySettings: GameAccessibilitySettings { renderer.accessibilitySettings }
 
     init(world: World, renderer: SpriteRenderer, levels: LevelCoordinator,
          attachments: GameViewAttachments, presentation: GameLevelPresentation, surfaceState: GameSurfaceState,
@@ -112,6 +115,8 @@ public struct GameView: View {
 
     @State private var host = GameHost()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.gameAccessibilityOverrides) private var accessibilityOverrides
 
     @available(watchOS, unavailable, message: "Use the basic GameView initializer on watchOS; Metal rendering, viewports, presentation mirrors and native statistics are unavailable.")
     public init(
@@ -198,6 +203,7 @@ public struct GameView: View {
         let definitions = makeAttachments()
         let ids = definitions.map(\.id)
         return nativeHost
+            .overlay { EntityAccessibilityOverlay(session: host.entityAccessibility) }
             .overlay {
                 if let debug { SceneDebugOverlay(controller: debug, host: host) }
             }
@@ -209,11 +215,16 @@ public struct GameView: View {
             .preference(key: GameHingePreferenceKey.self, value: host.hingeStore.state)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { host.viewFrame = $0 }
             .preference(key: GameHostPreferenceKey.self, value: [GameHostReference(id: host.inputHostID, host: host)])
+            .onChange(of: reduceMotion || accessibilityOverrides?.reduceMotion == true, initial: true) { _, value in
+                host.renderer.accessibilitySettings = .init(reduceMotion: value)
+                host.runUpdate(update)
+            }
             .onAppear {
                 host.startPresentation()
                 host.attachmentStore.setVisible(true)
                 host.setDebugVisible(true)
                 host.configureDebugController(debug)
+                host.entityAccessibility.refresh()
             }
             .onDisappear { host.stopPresentation() }
             .onChange(of: scenePhase, initial: true) { _, phase in
@@ -238,6 +249,7 @@ public struct GameView: View {
 final class GameHost {
     let world = World()
     lazy var entityFocus = EntityFocusSession(host: self)
+    lazy var entityAccessibility = EntityAccessibilitySession(host: self)
     let surfaceState = GameSurfaceState()
     let hingeStore = GameHingeStore()
     var publishedHingeState: GameHingeState?
@@ -319,6 +331,7 @@ final class GameHost {
         if !active { suspendPresentationSource() }
 #endif
         updateNativeActivity()
+        entityAccessibility.refresh()
     }
 
     var activeDebugController: SceneDebugController? {

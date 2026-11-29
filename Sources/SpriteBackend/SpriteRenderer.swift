@@ -67,6 +67,48 @@ public final class SpriteRenderer: SKScene {
     /// Rectangles use normalized top-left coordinates; later views draw on top.
     /// The native multi-viewport host advances this scene once before drawing them.
     public var viewports: [GameViewport] = []
+    /// Host accessibility preferences. Changes refresh motion effects immediately,
+    /// including while paused, without advancing simulation.
+    /// Turning Reduce Motion off first flushes pending component changes.
+    /// Writes from flush callbacks coalesce; the last request wins after the flush.
+    public var accessibilitySettings: GameAccessibilitySettings {
+        get { storedAccessibilitySettings }
+        set {
+            pendingAccessibilitySettings = newValue
+            guard !isUpdatingAccessibilitySettings else { return }
+            isUpdatingAccessibilitySettings = true
+            defer { isUpdatingAccessibilitySettings = false }
+
+            if storedAccessibilitySettings.reduceMotion && !newValue.reduceMotion {
+                flush()
+            }
+            let requested = pendingAccessibilitySettings ?? newValue
+            pendingAccessibilitySettings = nil
+            guard storedAccessibilitySettings != requested else { return }
+            if storedAccessibilitySettings.reduceMotion && !requested.reduceMotion {
+                // Completions can enqueue more changes after flush's dirty batch.
+                // Record remaining burst transitions without draining callback chains.
+                let particleType = ObjectIdentifier(ParticleEmitterComponent.self)
+                for (id, types) in dirty {
+                    var previous = applied[id]?[particleType] as? ParticleEmitterComponent
+                    for change in types[particleType] ?? [] {
+                        let emitter = change.value as? ParticleEmitterComponent
+                        if let emitter,
+                           previous.map({ $0.burstID != emitter.burstID }) ?? (emitter.burstID != 0) {
+                            recordSuppressedParticleBurst(emitter, for: id)
+                        }
+                        previous = emitter
+                    }
+                }
+            }
+            storedAccessibilitySettings = requested
+            refreshReducedMotionCameraPresentation()
+            refreshReducedMotionParticles()
+        }
+    }
+    private var storedAccessibilitySettings = GameAccessibilitySettings()
+    private var pendingAccessibilitySettings: GameAccessibilitySettings?
+    private var isUpdatingAccessibilitySettings = false
     var reportedSurfaceGeometry: GameSurfaceGeometry?
     var viewportRenderSurfaceSize: CGSize?
     private var viewportPhysicsSuspended = false
@@ -113,6 +155,11 @@ public final class SpriteRenderer: SKScene {
     private var nextToken = 0
     /// Adds ``ContactEffectComponent`` effects as contacts are published.
     private var contactEffects: EventSubscription?
+    private var knownAccessibility: [Entity.ID: AccessibilityComponent] = [:]
+    private var accessibilityRevisions: [Entity.ID: UInt64] = [:]
+    @_spi(Backend) public func accessibilityRevision(of entity: Entity) -> UInt64? {
+        entity.world === world ? accessibilityRevisions[entity.id, default: 0] : nil
+    }
     private var knownInputTargets: [Entity.ID: InputTargetComponent] = [:]
     private var inputTargetRevisions: [Entity.ID: UInt64] = [:]
     /// Detects target disable/re-enable and replacement even between presented frames.
@@ -848,6 +895,7 @@ extension SpriteRenderer: WorldObserver {
         }
         knownVisibility[entity.id] = entity.components[VisibilityComponent.self]
         knownInputTargets[entity.id] = entity.components[InputTargetComponent.self]
+        knownAccessibility[entity.id] = entity.components[AccessibilityComponent.self]
         knownCameraVisibility[entity.id] = entity.components[CameraComponent.self].map { .init(mask: $0.cullingMask, active: $0.isActive) }
         updateBackgroundMembership(entity)
     }
@@ -866,6 +914,8 @@ extension SpriteRenderer: WorldObserver {
         visibilityRevisions[entity.id] = nil
         knownInputTargets[entity.id] = nil
         inputTargetRevisions[entity.id] = nil
+        accessibilityRevisions[entity.id] = nil
+        knownAccessibility[entity.id] = nil
         var subtree: Set<Entity.ID> = []
         entity.visit { subtree.insert($0.id) }
         removePhysicsJoints(involving: subtree)
@@ -904,6 +954,15 @@ extension SpriteRenderer: WorldObserver {
         }
         restoreRenderVisibility()
         let key = ObjectIdentifier(componentType)
+        if componentType == AccessibilityComponent.self {
+            let next = entity.components[AccessibilityComponent.self]
+            let old = knownAccessibility[entity.id]
+            if next?.isHidden != old?.isHidden || next?.isEnabled != old?.isEnabled
+                || next?.role != old?.role || next?.actions != old?.actions {
+                accessibilityRevisions[entity.id, default: 0] &+= 1
+            }
+            knownAccessibility[entity.id] = next
+        }
         if componentType == InputTargetComponent.self {
             let next = entity.components[InputTargetComponent.self]
             if next != knownInputTargets[entity.id] {
