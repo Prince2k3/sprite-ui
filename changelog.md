@@ -9,6 +9,14 @@ type: permanent
 
 # Changelog
 
+## Unreleased
+
+- Boot test Simulators before launching native CI tests, disable parallel runner
+  cloning, and stream platform test logs into the job output.
+- Stabilize entity layout UI tests by polling fresh accessibility snapshots and
+  validating observed focus and scroll state. Capture expected/observed values,
+  screenshots, and hierarchy diagnostics for failures on busy CI simulators.
+
 ## 0.5.4 — 2026-11-29
 
 - Route Game Center achievement and leaderboard screens through live SwiftUI data

@@ -56,11 +56,13 @@ jobs:
           xcodebuild -downloadPlatform iOS
           game_center_simulator="$(xcrun simctl create 'SpriteUI Game Center Tests' com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2)"
           trap 'xcrun simctl shutdown "$game_center_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$game_center_simulator" >/dev/null 2>&1 || true' EXIT
+          xcrun simctl boot "$game_center_simulator"
+          xcrun simctl bootstatus "$game_center_simulator" -b
           xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
             -scheme SpriteUIGameCenterSimulatorTests -destination "platform=iOS Simulator,id=$game_center_simulator" \
             -derivedDataPath .build/platform-validation/ios/DerivedData \
-            -jobs 2 CODE_SIGNING_ALLOWED=NO test \
-            > .build/platform-validation/ios/game-center-tests.log 2>&1
+            -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test \
+            2>&1 | tee .build/platform-validation/ios/game-center-tests.log
       - name: Test native remote focus
         if: matrix.platform == 'tvos'
         shell: bash
@@ -68,11 +70,13 @@ jobs:
           xcodebuild -downloadPlatform tvOS
           tv_simulator="$(xcrun simctl create 'SpriteUI Remote Focus Tests' com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-4th-generation-4K com.apple.CoreSimulator.SimRuntime.tvOS-27-2)"
           trap 'xcrun simctl shutdown "$tv_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$tv_simulator" >/dev/null 2>&1 || true' EXIT
+          xcrun simctl boot "$tv_simulator"
+          xcrun simctl bootstatus "$tv_simulator" -b
           xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
             -scheme SpriteUITV -destination "platform=tvOS Simulator,id=$tv_simulator" \
             -derivedDataPath .build/platform-validation/tvos/DerivedData \
-            -jobs 2 CODE_SIGNING_ALLOWED=NO test \
-            > .build/platform-validation/tvos/remote-focus-tests.log 2>&1
+            -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test \
+            2>&1 | tee .build/platform-validation/tvos/remote-focus-tests.log
       - name: Preserve build evidence
         if: always()
         uses: actions/upload-artifact@v4
