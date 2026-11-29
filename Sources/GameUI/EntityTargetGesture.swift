@@ -101,14 +101,22 @@ private struct TargetedGestureEvent<Value>: Equatable {
 
 private enum TargetedGestureMode { case normal, simultaneous, highPriority }
 
+/// Gesture.map can retain its original closure across view updates. Keep the
+/// host and coordinate binding in the same reference as the pointer capture so
+/// installed gesture closures always read the current preference and geometry.
+@MainActor
+private final class TargetedGestureBinding<Value> {
+    var hosts: [GameHostReference] = []
+    var origin = CGPoint.zero
+    let capture = TargetedInputCapture<Value>()
+}
+
 @MainActor
 private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
     let gesture: EntityTargetGesture<Base>
     let mask: GestureMask
     let mode: TargetedGestureMode
-    @State private var hosts: [GameHostReference] = []
-    @State private var origin = CGPoint.zero
-    @State private var capture = TargetedInputCapture<Base.Value>()
+    @State private var binding = TargetedGestureBinding<Base.Value>()
     @GestureState private var isActive = false
 
     func body(content: Content) -> some View {
@@ -125,7 +133,7 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
             }
         }.onEnded { event in
             MainActor.assumeIsolated {
-                defer { capture.end() }
+                defer { binding.capture.end() }
                 // TapGesture's Void mapping can be evaluated before the pointer
                 // is admitted. Resolve its target on completion, when the native
                 // contact is available, instead of retaining that early nil.
@@ -134,20 +142,20 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
             }
         }
         return attach(native, to: content)
-            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin = $0 }
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { binding.origin = $0 }
             .onPreferenceChange(GameHostPreferenceKey.self) { references in
-                Task { @MainActor in
-                    if references != hosts { capture.end() }
-                    hosts = references
+                MainActor.assumeIsolated {
+                    if references != binding.hosts { binding.capture.end() }
+                    binding.hosts = references
                 }
             }
-            .onChange(of: isActive) { _, active in if !active { capture.end() } }
-            .onDisappear { capture.end() }
+            .onChange(of: isActive) { _, active in if !active { binding.capture.end() } }
+            .onDisappear { binding.capture.end(); binding.hosts = [] }
     }
 
     private func resolveTarget(_ value: Base.Value) -> EntityTargetValue<Base.Value>? {
-        guard hosts.count == 1, let host = hosts.first?.host else { return nil }
-        let offset = CGPoint(x: host.viewFrame.minX - origin.x, y: host.viewFrame.minY - origin.y)
+        guard binding.hosts.count == 1, let host = binding.hosts.first?.host else { return nil }
+        let offset = CGPoint(x: host.viewFrame.minX - binding.origin.x, y: host.viewFrame.minY - binding.origin.y)
         let start = startPoint(value).map { CGPoint(x: $0.x - offset.x, y: $0.y - offset.y) }
 #if os(watchOS)
         if let start, let drag = value as? DragGesture.Value {
@@ -155,7 +163,7 @@ private struct TargetedGestureModifier<Base: Gesture>: ViewModifier {
         }
         host.watchPresentation.input?.validateContact()
 #endif
-        var target = capture.resolve(value, start: start, host: host, resolver: gesture.resolve)
+        var target = binding.capture.resolve(value, start: start, host: host, resolver: gesture.resolve)
         target?.viewOffset = offset
         return target
     }

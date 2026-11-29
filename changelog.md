@@ -11,6 +11,11 @@ type: permanent
 
 ## Unreleased
 
+- Fix entity-targeted gestures retaining an empty host binding after the GameView
+  preference arrives. Keep host discovery and coordinate origins live across view
+  updates, and clear the binding on disappearance.
+- Add native iOS regression tests for targeted taps and drags, including nested
+  layouts, overlays, smaller outer frames, gesture priority, and host recreation.
 - Add view-scoped `EntityFocusController` navigation with explicit target order,
   default focus, spatial movement, optional indicators, and programmatic controls.
   Attach it with `.entityFocus(_:)` for native keyboard and gamepad input on

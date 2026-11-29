@@ -1,0 +1,427 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		07408C7A4808F09B921B9946 /* SpriteUICore in Frameworks */ = {isa = PBXBuildFile; productRef = 62300EBC239D8614BA1C02E7 /* SpriteUICore */; };
+		30246E51FC93C70EA47F4835 /* TargetedGesturesApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B5C702C2B7D507B34F8856 /* TargetedGesturesApp.swift */; };
+		B87B7AD16A90B5A66300A1AB /* TargetedGesturesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0F0C3A4AB72B01C80AD6B8 /* TargetedGesturesTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		8458BF346F4583F819688CDC /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E74978AAB7BB985E8B83EBE9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9413C1698A5572B64D7C45FB;
+			remoteInfo = TargetedGestures;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		774DF227E7D8C620F8E76F56 /* swiftui-ecs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "swiftui-ecs"; path = ../..; sourceTree = SOURCE_ROOT; };
+		8664F17C2D92E356E71746DF /* TargetedGestures.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TargetedGestures.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB0F0C3A4AB72B01C80AD6B8 /* TargetedGesturesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetedGesturesTests.swift; sourceTree = "<group>"; };
+		DBBDEB9C04EB2A140F600E28 /* TargetedGesturesTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TargetedGesturesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F8B5C702C2B7D507B34F8856 /* TargetedGesturesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetedGesturesApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D1E110A9F33866C7B0389792 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07408C7A4808F09B921B9946 /* SpriteUICore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		079885461A68BFF528F22BA3 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				F8B5C702C2B7D507B34F8856 /* TargetedGesturesApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		86D6FB0368BFA279F30AF877 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8664F17C2D92E356E71746DF /* TargetedGestures.app */,
+				DBBDEB9C04EB2A140F600E28 /* TargetedGesturesTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9707783221FA91894AE70E5F /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				AB0F0C3A4AB72B01C80AD6B8 /* TargetedGesturesTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		A058CB54B96EE05CDEF7D529 = {
+			isa = PBXGroup;
+			children = (
+				079885461A68BFF528F22BA3 /* App */,
+				EA57BE6255B6D54F30AEF534 /* Packages */,
+				9707783221FA91894AE70E5F /* UITests */,
+				86D6FB0368BFA279F30AF877 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EA57BE6255B6D54F30AEF534 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				774DF227E7D8C620F8E76F56 /* swiftui-ecs */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9413C1698A5572B64D7C45FB /* TargetedGestures */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 28BED0D15FDA2D050FF0FFC2 /* Build configuration list for PBXNativeTarget "TargetedGestures" */;
+			buildPhases = (
+				B4235684242E016994281C7F /* Sources */,
+				D1E110A9F33866C7B0389792 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TargetedGestures;
+			packageProductDependencies = (
+				62300EBC239D8614BA1C02E7 /* SpriteUICore */,
+			);
+			productName = TargetedGestures;
+			productReference = 8664F17C2D92E356E71746DF /* TargetedGestures.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A31C635CE013E43C7C454BA6 /* TargetedGesturesTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 75D6F261F42F23744EC6C7CB /* Build configuration list for PBXNativeTarget "TargetedGesturesTests" */;
+			buildPhases = (
+				3615DF623A465A553AF0E25A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C7C857E66F26A95AA6F2EC04 /* PBXTargetDependency */,
+			);
+			name = TargetedGesturesTests;
+			packageProductDependencies = (
+			);
+			productName = TargetedGesturesTests;
+			productReference = DBBDEB9C04EB2A140F600E28 /* TargetedGesturesTests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E74978AAB7BB985E8B83EBE9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					A31C635CE013E43C7C454BA6 = {
+						TestTargetID = 9413C1698A5572B64D7C45FB;
+					};
+				};
+			};
+			buildConfigurationList = C0CAD9CABEAC21319BC1AD83 /* Build configuration list for PBXProject "TargetedGestures" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A058CB54B96EE05CDEF7D529;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D591C9027780331B117820AD /* XCLocalSwiftPackageReference "../.." */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				9413C1698A5572B64D7C45FB /* TargetedGestures */,
+				A31C635CE013E43C7C454BA6 /* TargetedGesturesTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3615DF623A465A553AF0E25A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B87B7AD16A90B5A66300A1AB /* TargetedGesturesTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B4235684242E016994281C7F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				30246E51FC93C70EA47F4835 /* TargetedGesturesApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C7C857E66F26A95AA6F2EC04 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 9413C1698A5572B64D7C45FB /* TargetedGestures */;
+			targetProxy = 8458BF346F4583F819688CDC /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		553CCAB54443F2B22B8F3431 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.targetedgestures;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		578EE93465DEC8F7C34096C5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		71917BF8D843706F40C7168D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.targetedgestures;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7A96EC2E7C341B3D8BB10902 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.targetedgestures.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = TargetedGestures;
+			};
+			name = Debug;
+		};
+		93BC9AE1D23EC7774DEDF709 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		E630572AF05C3D1CB8010F1A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.targetedgestures.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = TargetedGestures;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		28BED0D15FDA2D050FF0FFC2 /* Build configuration list for PBXNativeTarget "TargetedGestures" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				71917BF8D843706F40C7168D /* Debug */,
+				553CCAB54443F2B22B8F3431 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		75D6F261F42F23744EC6C7CB /* Build configuration list for PBXNativeTarget "TargetedGesturesTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A96EC2E7C341B3D8BB10902 /* Debug */,
+				E630572AF05C3D1CB8010F1A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C0CAD9CABEAC21319BC1AD83 /* Build configuration list for PBXProject "TargetedGestures" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				93BC9AE1D23EC7774DEDF709 /* Debug */,
+				578EE93465DEC8F7C34096C5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		D591C9027780331B117820AD /* XCLocalSwiftPackageReference "../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		62300EBC239D8614BA1C02E7 /* SpriteUICore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpriteUICore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = E74978AAB7BB985E8B83EBE9 /* Project object */;
+}

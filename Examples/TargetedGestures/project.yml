@@ -1,0 +1,40 @@
+name: TargetedGestures
+packages:
+  SpriteUI:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  TargetedGestures:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [App]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUICore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.spriteui.targetedgestures
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  TargetedGesturesTests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources: [UITests]
+    dependencies:
+      - target: TargetedGestures
+    settings:
+      base:
+        TEST_TARGET_NAME: TargetedGestures
+        PRODUCT_BUNDLE_IDENTIFIER: dev.spriteui.targetedgestures.tests
+schemes:
+  TargetedGestures:
+    build:
+      targets:
+        TargetedGestures: all
+    test:
+      targets: [TargetedGesturesTests]

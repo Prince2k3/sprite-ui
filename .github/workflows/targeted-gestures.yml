@@ -1,0 +1,45 @@
+name: Entity-targeted gestures
+
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/GameUI/**', 'Sources/SpriteBackend/**', 'Sources/ECSCore/**', 'Package.swift', 'Examples/TargetedGestures/**', '.github/workflows/targeted-gestures.yml']
+  pull_request:
+    paths: ['Sources/GameUI/**', 'Sources/SpriteBackend/**', 'Sources/ECSCore/**', 'Package.swift', 'Examples/TargetedGestures/**', '.github/workflows/targeted-gestures.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-input:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare native input fixture
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate --spec Examples/TargetedGestures/project.yml
+          xcodebuild -downloadPlatform iOS
+      - name: Test native taps and drags
+        shell: bash
+        run: |
+          input_simulator="$(xcrun simctl create 'SpriteUI Targeted Gesture Tests' com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2)"
+          trap 'xcrun simctl shutdown "$input_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$input_simulator" >/dev/null 2>&1 || true' EXIT
+          xcodebuild -project Examples/TargetedGestures/TargetedGestures.xcodeproj \
+            -scheme TargetedGestures -destination "platform=iOS Simulator,id=$input_simulator" \
+            -derivedDataPath .build/targeted-gestures -parallel-testing-enabled NO \
+            -resultBundlePath .build/targeted-gestures.xcresult \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO test
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: targeted-gestures
+          path: .build/targeted-gestures.xcresult
+          if-no-files-found: ignore
