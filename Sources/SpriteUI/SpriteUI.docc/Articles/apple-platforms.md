@@ -5,7 +5,7 @@ Start with the same entities, components, and systems on each platform. Put a
 
 ## Choose your app target
 
-SpriteUI supports these deployment targets in the current source checkout:
+SpriteUI 0.5.1 supports these deployment targets:
 
 | Platform | Minimum version | Presentation |
 | --- | --- | --- |
@@ -17,8 +17,8 @@ SpriteUI supports these deployment targets in the current source checkout:
 | visionOS | 2 | A 2D game in a SwiftUI window |
 | watchOS | 11 | SwiftUI's native `SpriteView` host |
 
-This expansion follows the 0.5.0 release. Use a revision containing it until a
-new release includes it; the published 0.5.0 tag is unchanged.
+Choose version 0.5.1 or later for these platforms. The 0.5.0 release supports
+iOS and macOS; its published tag is unchanged.
 
 Select **SpriteUI** for the complete library or **SpriteUICore** for the engine
 without Apple service integrations. See <doc:package-products-and-dependencies>.

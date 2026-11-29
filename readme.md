@@ -8,19 +8,18 @@ systems, and present your game with `GameView`.
 ## Installation
 
 Supports iOS 18, iPadOS 18, Mac Catalyst 18, macOS 15, tvOS 18, visionOS 2,
-and watchOS 11. Platform-specific features are availability-gated. This expanded
-support is on `main` and will be included in the next release; 0.5.0 is unchanged.
+and watchOS 11 in version 0.5.1. Platform-specific features are availability-gated.
 See the [platform guide](https://prince2k3.github.io/sprite-ui/documentation/spriteui/apple-platforms).
 
 Add `https://github.com/Prince2k3/sprite-ui.git` in Xcode's **File → Add Package
-Dependencies** and select **Exact Version: 0.5.0** once the release tag is published.
+Dependencies** and select **Exact Version: 0.5.1**.
 Choose **SpriteUI** for the complete SDK, or **SpriteUICore** for the engine without
 Game Center and cloud-save integration.
 
 In a Swift package, add:
 
 ```swift
-.package(url: "https://github.com/Prince2k3/sprite-ui.git", exact: "0.5.0")
+.package(url: "https://github.com/Prince2k3/sprite-ui.git", exact: "0.5.1")
 ```
 
 Link the chosen library to your app target. To use a local checkout,

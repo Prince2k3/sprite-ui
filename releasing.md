@@ -43,7 +43,7 @@ multi-device cloud-save validation. Keep unverified integrations marked experime
 ## Tag and publish
 
 Commit only intended release files, then create an annotated semantic-version
-tag, such as `git tag -a 0.5.0 -m "SpriteUI 0.5.0"`. Do not move a published tag.
+tag, such as `git tag -a 0.5.1 -m "SpriteUI 0.5.1"`. Do not move a published tag.
 SwiftPM reads the Git tag; there is no separate package-manifest version to update.
 
 The repository remote is `git@github.com:Prince2k3/sprite-ui.git`; package consumers

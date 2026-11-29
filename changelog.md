@@ -9,13 +9,21 @@ type: permanent
 
 # Changelog
 
-## Unreleased
+## 0.5.1 — 2026-11-28
 
 - Add iPadOS, Mac Catalyst, tvOS, visionOS, and watchOS deployment support alongside
   iOS and macOS, with explicit limits for unavailable native features.
 - Present watchOS games through SwiftUI's native SpriteView frame loop.
 - Add a shared platform smoke app, seven-destination consumer build checks, and
   a platform guide. These compile checks do not establish live Apple-service coverage.
+- Rework the introductory documentation into a five-lesson course, with DemoBots
+  presented separately as a sample app.
+- Clarify that native hinge input requires supported physical hinge hardware.
+
+Verification: all seven platform consumers build; 1,682 Swift tests and 95 tooling
+tests pass. All 61 tutorial stages and 102 guide examples compile, and DocC builds
+with warnings treated as errors. Simulator checks cover Watch, iPad, and Vision Pro;
+signed native-service testing remains separate.
 
 ## 0.5.0 — 2026-11-25
 
