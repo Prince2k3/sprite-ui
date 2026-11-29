@@ -202,6 +202,21 @@ import Testing
 }
 
 @Suite struct TVFocusNativeIntentTests {
+    @Test func validatedScrollHandoffCanBridgeAnEmptyNativeFocus() {
+        #expect(!TVFocusPolicy.shouldCancelPendingFocus(pending: "B", next: nil, applying: false,
+                                                        preservingScrollHandoff: true))
+        #expect(TVFocusPolicy.shouldCancelPendingFocus(pending: "B", next: nil, applying: false))
+        #expect(TVFocusPolicy.shouldCancelPendingFocus(pending: Optional<String>.none, next: nil, applying: false,
+                                                       preservingScrollHandoff: true))
+    }
+
+    @Test func externalFocusAlwaysSupersedesAScrollHandoff() {
+        #expect(TVFocusPolicy.shouldCancelPendingFocus(pending: "B", next: "C", applying: false,
+                                                       preservingScrollHandoff: true))
+        #expect(!TVFocusPolicy.shouldCancelPendingFocus(pending: "B", next: "B", applying: false,
+                                                        preservingScrollHandoff: true))
+    }
+
     @Test func newerNativeTargetDiscardsQueuedTargetAndItsRetry() {
         var queue = TVFocusRequestQueue<String>()
         _ = queue.enqueue("B")

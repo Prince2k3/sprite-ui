@@ -61,6 +61,8 @@ final class RemoteNavigationTests: XCTestCase {
         // Observe controller status while actual XCUIRemote presses drive UIKit focus.
         let condition = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label == %@", text), object: app.staticTexts[id])
-        XCTAssertEqual(XCTWaiter.wait(for: [condition], timeout: 5), .completed, file: file, line: line)
+        // Menu delivery and the semantic accessibility snapshot settle separately
+        // on the simulator. Keep the exact state assertions with a bounded wait.
+        XCTAssertEqual(XCTWaiter.wait(for: [condition], timeout: 10), .completed, file: file, line: line)
     }
 }

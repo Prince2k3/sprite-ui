@@ -249,6 +249,7 @@ public struct GameView: View {
 @MainActor
 final class GameHost {
     let world = World()
+    lazy var scrollInput = EntityScrollInput(host: self)
     let focusNavigationState = EntityFocusState()
     var focusNavigation: EntityFocusController? {
         get { focusNavigationState.controller }
@@ -544,6 +545,7 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     func configureStatistics(_ enabled: Bool) { viewportRendering?.setShowsStatistics(enabled) }
 
     func stopTrackingInput() {
+        host?.scrollInput.detach()
 #if os(tvOS)
         entityFocus?.stop(); entityFocus = nil
 #endif
@@ -567,6 +569,12 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     }
 
 #if os(macOS)
+    override func scrollWheel(with event: NSEvent) {
+        var point = convert(event.locationInWindow, from: nil)
+        if !isFlipped { point.y = bounds.height - point.y }
+        let delta = CGPoint(x: -event.scrollingDeltaX, y: -event.scrollingDeltaY)
+        if host?.scrollInput.scrollWheel(delta: delta, at: point) != true { super.scrollWheel(with: event) }
+    }
     override var isHidden: Bool { didSet { updateViewportActivity() } }
     override var alphaValue: CGFloat { didSet { updateViewportActivity() } }
     override func layout() {
@@ -724,6 +732,7 @@ private func makeView(host: GameHost, debug: SceneDebugController?) -> SKView {
     let view = GameSKView()
     view.host = host
     host.nativeView = view
+    host.scrollInput.attach(to: view)
     view.startHingeObservation()
     view.ignoresSiblingOrder = true
     view.configurePresentation()

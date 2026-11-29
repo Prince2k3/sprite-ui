@@ -31,6 +31,7 @@ extension SpriteRenderer {
             // values only affect ordering inside that subtree, even for colliders.
             let grouped = (node as? SKEffectNode)?.shouldEnableEffects == true
                 || (Self.contentRoot(node) as? MaskCropNode)?.maskNode != nil
+                || Self.scrollRoot(node) != nil
             let scope = grouped ? groups + [Layer(z: z, order: order)] : groups
             let localZ = grouped ? 0 : z
             let decorative = hasDecorativeBackground(entity)
@@ -51,9 +52,10 @@ extension SpriteRenderer {
                 hits.append((entity, scope + [Layer(z: localZ + visualZ, order: order)]))
             }
             order += 1
+            guard scrollAllows(scenePoint, node: node) else { return }
             for child in entity.children { visit(child, parentZ: localZ, groups: scope, hasColliderAncestor: hasColliderAncestor || collider != nil) }
         }
-        if isVisible(world.root, inViewport: id), let root = node(for: world.root), maskAllows(scenePoint, node: root) {
+        if isVisible(world.root, inViewport: id), let root = node(for: world.root), maskAllows(scenePoint, node: root), scrollAllows(scenePoint, node: root) {
             for entity in world.entities { visit(entity, parentZ: 0, groups: [], hasColliderAncestor: false) }
         }
         return hits.sorted { a, b in

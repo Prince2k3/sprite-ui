@@ -13,9 +13,23 @@ type: permanent
 
 - Fix entity-targeted gestures retaining an empty host binding after the GameView
   preference arrives. Keep host discovery and coordinate origins live across view
-  updates, and clear the binding on disappearance.
+  updates, and end pointer capture on disappearance without dropping the weak
+  host binding needed when returning to the same view.
 - Add native iOS regression tests for targeted taps and drags, including nested
   layouts, overlays, smaller outer frames, gesture priority, and host recreation.
+- Add row, column, and grid entity layout with explicit cell sizes and per-child
+  overrides. Add scroll containers with clipping, clamped offsets, touch/Watch
+  dragging, Mac wheel input, and focus reveal across nested containers.
+- Keep scroll offsets in presentation so child transforms, physics bodies, and
+  animation identities remain stable. Exclude clipped content from activation
+  and accessibility geometry until it is revealed.
+- Add `Examples/EntityLayout`, an engine-only Swift 6 inventory sample with five
+  shared app schemes covering iOS, iPadOS, Mac Catalyst, macOS, tvOS, visionOS, and
+  watchOS. Its 24 fixed cells combine entity layout and scrolling on one parent,
+  inferred content size, focus reveal, native controls, and selection counts.
+- Document entity layout and scrolling in a DocC guide covering explicit cell
+  sizes, child overrides, local scroll offsets, adaptive viewport geometry, and
+  platform input, with links from the catalog and API reference.
 - Add view-scoped `EntityFocusController` navigation with explicit target order,
   default focus, spatial movement, optional indicators, and programmatic controls.
   Attach it with `.entityFocus(_:)` for native keyboard and gamepad input on

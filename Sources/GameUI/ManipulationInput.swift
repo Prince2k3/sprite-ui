@@ -388,6 +388,10 @@ extension GameManipulationInput: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard let view, !view.isHidden, view.window != nil,
               touch.view === view || touch.view?.isDescendant(of: view) == true else { return false }
+        // One-finger dragging inside a scroll viewport belongs to scrolling.
+        // Rotation and scale retain their independent multi-touch channels.
+        if channel(for: gestureRecognizer) == .pan,
+           host?.scrollInput.canBegin(at: touch.location(in: view)) == true { return false }
         let key = ObjectIdentifier(touch)
         let id: UInt64
         if let existing = touchIDs[key] { id = existing }

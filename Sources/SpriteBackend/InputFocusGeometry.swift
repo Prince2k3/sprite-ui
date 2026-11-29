@@ -31,6 +31,16 @@ extension SpriteRenderer {
     /// hit tester cannot supply a witness; adding a collider makes them pickable.
     /// Revalidate the activation witness against current presentation before use.
     @_spi(Backend) public func inputFocusRegions() -> [InputFocusRegion] {
+        projectedFocusRegions(includingScrollContent: false)
+    }
+
+    /// Navigation-only candidates include clipped scroll content. These are not
+    /// activation regions: reveal and revalidate through inputFocusRegions first.
+    @_spi(Backend) public func navigationFocusRegions() -> [InputFocusRegion] {
+        projectedFocusRegions(includingScrollContent: true)
+    }
+
+    private func projectedFocusRegions(includingScrollContent: Bool) -> [InputFocusRegion] {
         var regions: [InputFocusRegion] = []
         for viewport in resolvedViewports where viewport.isInteractive {
             guard let clip = viewportRect(id: viewport.id) else { continue }
@@ -50,9 +60,14 @@ extension SpriteRenderer {
                                                      colliderAncestor: colliderAncestor)
                     for primitive in primitives {
                         guard let projected = focusFrame(primitive, inViewport: viewport.id) else { continue }
-                        let frame = projected.intersection(clip)
-                        guard focusValidFrame(frame),
-                              let witness = focusWitness(primitive, owner: owner, frame: frame, viewportID: viewport.id) else { continue }
+                        let offscreenCandidate = includingScrollContent && hasScrollAncestor(entity)
+                        let frame = offscreenCandidate ? projected
+                            : clipToScrollViewports(projected.intersection(clip), entity: entity, viewportID: viewport.id)
+                        guard focusValidFrame(frame) else { continue }
+                        let witness = offscreenCandidate
+                            ? navigationWitness(primitive, frame: frame, viewportID: viewport.id)
+                            : focusWitness(primitive, owner: owner, frame: frame, viewportID: viewport.id)
+                        guard let witness else { continue }
                         if let previous = frames[owner.id] {
                             frames[owner.id] = (owner, previous.frame.union(frame), previous.witness)
                         } else { frames[owner.id] = (owner, frame, witness) }
@@ -105,6 +120,25 @@ extension SpriteRenderer {
         guard points.count == 4 else { return nil }
         let xs = points.map(\.x), ys = points.map(\.y)
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
+    private func navigationWitness(_ primitive: FocusPrimitive, frame: CGRect, viewportID: String) -> CGPoint? {
+        func accepts(_ point: CGPoint) -> Bool {
+            guard let scene = scenePoint(fromView: point, inViewport: viewportID),
+                  isPointVisible(scene, throughMasksOf: primitive.entity, ignoringScrollClipping: true) else { return false }
+            let native = CGPoint(x: CGFloat(scene.x), y: CGFloat(scene.y))
+            return primitive.contains(primitive.node.convert(native, from: self))
+        }
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        if accepts(center) { return center }
+        for row in 0..<7 {
+            for column in 0..<7 {
+                let point = CGPoint(x: frame.minX + frame.width * CGFloat(2 * column + 1) / 14,
+                                    y: frame.minY + frame.height * CGFloat(2 * row + 1) / 14)
+                if accepts(point) { return point }
+            }
+        }
+        return nil
     }
 
     private func focusWitness(_ primitive: FocusPrimitive, owner: Entity, frame: CGRect, viewportID: String) -> CGPoint? {
@@ -249,7 +283,7 @@ extension SpriteRenderer {
                         ? focusPrimitives(entity, node: native, collider: entity.queryCollider, colliderAncestor: false) : visuals
                     for primitive in primitives {
                         guard let projected = focusFrame(primitive, inViewport: viewport.id) else { continue }
-                        let frame = projected.intersection(clip)
+                        let frame = clipToScrollViewports(projected.intersection(clip), entity: entity, viewportID: viewport.id)
                         guard focusValidFrame(frame) else { continue }
                         func accepts(_ point: CGPoint) -> Bool {
                             guard self.viewport(at: point)?.id == viewport.id,

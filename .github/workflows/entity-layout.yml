@@ -1,0 +1,58 @@
+name: Entity layout and scrolling
+
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityLayout/**', '.github/workflows/entity-layout.yml']
+  pull_request:
+    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityLayout/**', '.github/workflows/entity-layout.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-navigation:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: iOS
+            scheme: EntityLayoutPhone
+            device: iPhone-18-Pro
+          - platform: tvOS
+            scheme: EntityLayoutTV
+            device: Apple-TV-4K-4th-generation-4K
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TEST_PLATFORM: ${{ matrix.platform }}
+      TEST_SCHEME: ${{ matrix.scheme }}
+      TEST_DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare inventory fixture
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate --spec Examples/EntityLayout/project.yml
+          xcodebuild -downloadPlatform "$TEST_PLATFORM"
+      - name: Test native navigation and scrolling
+        shell: bash
+        run: |
+          layout_simulator="$(xcrun simctl create 'SpriteUI Layout Tests' "com.apple.CoreSimulator.SimDeviceType.$TEST_DEVICE" "com.apple.CoreSimulator.SimRuntime.$TEST_PLATFORM-27-2")"
+          trap 'xcrun simctl shutdown "$layout_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$layout_simulator" >/dev/null 2>&1 || true' EXIT
+          xcodebuild -project Examples/EntityLayout/EntityLayout.xcodeproj \
+            -scheme "$TEST_SCHEME" -destination "platform=$TEST_PLATFORM Simulator,id=$layout_simulator" \
+            -derivedDataPath .build/entity-layout -parallel-testing-enabled NO \
+            -resultBundlePath .build/entity-layout.xcresult \
+            -jobs 2 CODE_SIGNING_ALLOWED=NO test
+      - name: Preserve test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: entity-layout-${{ matrix.platform }}
+          path: .build/entity-layout.xcresult
+          if-no-files-found: ignore

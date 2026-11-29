@@ -227,10 +227,16 @@ extension SpriteRenderer {
     /// Tests only the displayed masks on this entity and its ancestors. It does
     /// not check collision shapes, activation, viewport bounds or visual opacity.
     public func isPointVisible(_ scenePoint: SIMD2<Float>, throughMasksOf entity: Entity) -> Bool {
+        isPointVisible(scenePoint, throughMasksOf: entity, ignoringScrollClipping: false)
+    }
+
+    func isPointVisible(_ scenePoint: SIMD2<Float>, throughMasksOf entity: Entity, ignoringScrollClipping: Bool) -> Bool {
         guard entity.world === world, scenePoint.x.isFinite, scenePoint.y.isFinite else { return false }
         var current: Entity? = entity
         while let value = current {
             guard let node = node(for: value), maskAllows(CGPoint(x: CGFloat(scenePoint.x), y: CGFloat(scenePoint.y)), node: node) else { return false }
+            if value !== entity && !ignoringScrollClipping,
+               !scrollAllows(CGPoint(x: CGFloat(scenePoint.x), y: CGFloat(scenePoint.y)), node: node) { return false }
             current = value.parent
         }
         return true

@@ -132,6 +132,8 @@ public final class SpriteRenderer: SKScene {
     var jointStatuses: [Entity.ID: PhysicsJointStatus] = [:]
     var physicsShapes: [Entity.ID: PhysicsShapeConfiguration] = [:]
     var needsLightingRefresh = false
+    var scrollCrops: [Entity.ID: EntityScrollCrop] = [:]
+    var layoutAndScrollOwners: Set<Entity.ID> = []
     var constraintEvaluations: [Entity.ID: TransformConstraintEvaluation] = [:]
     /// Contacts reported during the current simulation step, published after it.
     private struct QueuedContact {
@@ -235,6 +237,7 @@ public final class SpriteRenderer: SKScene {
             entity.visit { self.world(world, didAdd: $0) }
         }
         worldSimulationDidChange(world)
+        updateEntityLayoutAndScroll()
         synchronizePhysicsJoints()
     }
 
@@ -450,6 +453,10 @@ public final class SpriteRenderer: SKScene {
         applied[entity.id, default: [:]][Self.transformKey] = previous
     }
 
+    func commitScrollComponent(_ component: ScrollContainerComponent, entity: Entity) {
+        entity._setWithoutNotifying(component)
+    }
+
     /// Pushes pending component changes, resolves body connections, then lets
     /// transactions that started no actions complete.
     public func flush() {
@@ -470,6 +477,7 @@ public final class SpriteRenderer: SKScene {
                 }
             }
         }
+        updateEntityLayoutAndScroll()
         synchronizePhysicsJoints()
         refreshLightingIfNeeded()
         if !droppedTransactions.isEmpty {
@@ -889,7 +897,7 @@ extension SpriteRenderer: WorldObserver {
         entityIDs[ObjectIdentifier(node)] = entity.id
 
         let parentNode: SKNode = entity.parent.flatMap { nodes[$0.id] } ?? self
-        Self.contentRoot(parentNode).addChild(node)
+        Self.childRoot(parentNode).addChild(node)
         node.isHidden = !entity.isEnabledInHierarchy
         node.isPaused = !entity.isEnabledInHierarchy
 
@@ -902,11 +910,14 @@ extension SpriteRenderer: WorldObserver {
         knownInputTargets[entity.id] = entity.components[InputTargetComponent.self]
         knownAccessibility[entity.id] = entity.components[AccessibilityComponent.self]
         knownFocusGroups[entity.id] = entity.components[FocusGroupComponent.self]
+        updateLayoutMembership(entity)
         knownCameraVisibility[entity.id] = entity.components[CameraComponent.self].map { .init(mask: $0.cullingMask, active: $0.isActive) }
         updateBackgroundMembership(entity)
     }
 
     public func world(_ world: World, willRemove entity: Entity) {
+        scrollCrops[entity.id] = nil
+        layoutAndScrollOwners.remove(entity.id)
         restoreFixedTransformPresentation()
         restoreRenderVisibility()
         removeBackgroundTiles(for: entity.id)
@@ -961,6 +972,9 @@ extension SpriteRenderer: WorldObserver {
         }
         restoreRenderVisibility()
         let key = ObjectIdentifier(componentType)
+        if componentType == EntityLayoutComponent.self || componentType == ScrollContainerComponent.self {
+            updateLayoutMembership(entity)
+        }
         if componentType == FocusGroupComponent.self {
             let next = entity.components[FocusGroupComponent.self]
             if knownFocusGroups[entity.id] != next {

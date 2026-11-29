@@ -62,6 +62,16 @@ with <doc:getting-started> or <doc:spriteui-tutorials> instead.
 - ``SpriteUI/ManipulationSession``
 - ``SpriteUI/ManipulationEvents``
 
+### Entity layout and scrolling
+
+See <doc:entity-layout-and-scrolling> for explicit cell sizes, per-child overrides,
+scroll viewports, automatic focus reveal, and the all-platform inventory sample.
+
+- ``SpriteUI/EntityLayoutComponent``
+- ``SpriteUI/EntityLayoutItemComponent``
+- ``SpriteUI/ScrollContainerComponent``
+- ``SpriteUI/ScrollAxes``
+
 ### Entity focus and navigation
 
 See <doc:entity-focus-and-navigation> for ordered and spatial navigation, default

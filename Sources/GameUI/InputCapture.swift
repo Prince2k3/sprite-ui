@@ -136,6 +136,7 @@ extension GameHost {
         isCancellingInputs = true
         defer { isCancellingInputs = false }
         entityAccessibility.cancel()
+        scrollInput.cancel()
         focusNavigation?.cancelFromHost()
         for contact in inputContacts.values { contact.cancelled = true }
         inputContacts.removeAll()

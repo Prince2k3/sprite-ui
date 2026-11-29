@@ -21,6 +21,8 @@ struct WatchSceneHost: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.scenePhase) private var scenePhase
     @GestureState private var hasContact = false
+    @State private var triedScrolling = false
+    @State private var isScrolling = false
 
     var body: some View {
         let scale = displayScale
@@ -31,11 +33,13 @@ struct WatchSceneHost: View {
                 DragGesture(minimumDistance: 0)
                     .updating($hasContact) { _, active, _ in active = true }
                     .onChanged { value in
-                        host.watchPresentation.input?.change(start: value.startLocation, location: value.location, sampleTime: value.time)
+                        changeContact(value)
                     }
                     .onEnded { value in
-                        host.watchPresentation.input?.change(start: value.startLocation, location: value.location, sampleTime: value.time)
-                        host.watchPresentation.input?.finish()
+                        changeContact(value)
+                        if isScrolling { host.scrollInput.end() }
+                        else { host.watchPresentation.input?.finish() }
+                        triedScrolling = false; isScrolling = false
                     }
             )
             .onGeometryChange(for: GameSurfaceGeometry.self) { geometry in
@@ -49,15 +53,15 @@ struct WatchSceneHost: View {
             }
             .onAppear { configure() }
             .onChange(of: hasContact) { _, active in
-                if !active { host.watchPresentation.input?.finish(cancelled: true) }
+                if !active { cancelContact() }
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active { host.watchPresentation.input?.cancel() }
+                if phase != .active { cancelContact() }
             }
             .onChange(of: host.watchPresentation.isActive) { _, active in
-                if !active { host.watchPresentation.input?.cancel() }
+                if !active { cancelContact() }
             }
-            .onDisappear { host.watchPresentation.input?.finish(cancelled: true) }
+            .onDisappear { cancelContact() }
             .onChange(of: debug.map(ObjectIdentifier.init)) { _, _ in configure() }
             .onChange(of: surfaceRegions) { _, _ in configure() }
     }
@@ -68,6 +72,22 @@ struct WatchSceneHost: View {
         }
         host.surfaceRegions = surfaceRegions
         host.configureDebugController(debug)
+    }
+
+    private func changeContact(_ value: DragGesture.Value) {
+        if !triedScrolling, hypot(value.translation.width, value.translation.height) >= 10 {
+            triedScrolling = true
+            isScrolling = host.scrollInput.begin(at: value.startLocation)
+            if isScrolling { host.watchPresentation.input?.finish(cancelled: true) }
+        }
+        if isScrolling { _ = host.scrollInput.drag(to: value.location) }
+        else { host.watchPresentation.input?.change(start: value.startLocation, location: value.location, sampleTime: value.time) }
+    }
+
+    private func cancelContact() {
+        host.scrollInput.cancel()
+        host.watchPresentation.input?.finish(cancelled: true)
+        triedScrolling = false; isScrolling = false
     }
 }
 #endif
