@@ -741,6 +741,12 @@ private final class EntityFocusProxy: UIControl {
         if !isFocused { cancelPresses() }
         coordinator.addCoordinatedAnimations { self.updateIndicator() }
     }
+    // UIKit has already routed directional navigation before delivering presses.
+    // Do not forward those arrows into SKView for a second navigation pass.
+    private func directionalPresses(in presses: Set<UIPress>) -> Set<UIPress> {
+        presses.filter { [.upArrow, .downArrow, .leftArrow, .rightArrow].contains($0.type) }
+    }
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let select = presses.filter { $0.type == .select }
         let menu = presses.filter { $0.type == .menu }
@@ -761,7 +767,7 @@ private final class EntityFocusProxy: UIControl {
                 session?.beginActivation(key)
             }
         }
-        let other = presses.subtracting(select).subtracting(consumedMenu ? menu : [])
+        let other = presses.subtracting(select).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesBegan(other, with: event) }
     }
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -781,7 +787,7 @@ private final class EntityFocusProxy: UIControl {
             _ = session?.endActivation(key)
         }
         if shouldCancel { _ = navigation?.cancel() }
-        let other = presses.subtracting(select).subtracting(consumedMenu ? menu : [])
+        let other = presses.subtracting(select).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesEnded(other, with: event) }
     }
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -792,7 +798,7 @@ private final class EntityFocusProxy: UIControl {
         }
         let menu = presses.filter { $0.type == .menu }
         let consumedMenu = !menu.isEmpty && menuPress.end(isEligible: false).consumed
-        let other = (navigation == nil ? presses : presses.subtracting(select)).subtracting(consumedMenu ? menu : [])
+        let other = (navigation == nil ? presses : presses.subtracting(select)).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesCancelled(other, with: event) }
     }
     private func cancelSelection() { selectPress.cancel(); session?.cancelActivation(for: key) }

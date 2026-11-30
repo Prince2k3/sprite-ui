@@ -11,6 +11,8 @@ type: permanent
 
 ## 0.6.0 — 2026-11-30
 
+- Keep directional Remote presses owned by native entity focus instead of
+  forwarding them into SpriteKit for a second navigation pass.
 - Keep native tvOS focus updates inside the game surface while it owns focus,
   retaining clipped sources only during a validated, non-interactive handoff.
 - Accept dataset updates while a focused collection is disabled without

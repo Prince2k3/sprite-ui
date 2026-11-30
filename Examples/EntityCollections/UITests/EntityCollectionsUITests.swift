@@ -133,9 +133,37 @@ final class EntityCollectionsUITests: XCTestCase {
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
     #else
+    func testRemoteHeldDirectionStillRepeats() {
+        XCUIRemote.shared.press(.down, forDuration: 2)
+        expectLabel("focused-status", description: "a later item in the first column", file: #filePath, line: #line) {
+            guard $0.hasPrefix("Focused: Item "), let item = Int($0.split(separator: " ").last ?? "") else { return false }
+            return item > 4 && (item - 1).isMultiple(of: 3)
+        }
+        expectBoundedPool()
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 0)
+    }
+
+    func testRemoteVisibleRowsDoNotSkipAfterSettling() {
+        // A momentary press must remain one move after native animations and
+        // presentation updates, even when the destination is partially clipped.
+        for _ in 0..<6 {
+            for item in [4, 7, 10] {
+                XCUIRemote.shared.press(.down)
+                expect("focused-status", "Focused: Item \(item)")
+                expectBoundedPool()
+                expect("focused-status", "Focused: Item \(item)")
+            }
+            for item in [7, 4, 1] {
+                XCUIRemote.shared.press(.up)
+                expect("focused-status", "Focused: Item \(item)")
+            }
+        }
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 0)
+    }
+
     func testRemoteCompactViewportClipsPreviousRowDuringReveal() {
         // A 52-point viewport fits one 44-point row plus padding. Each reveal
-        // fully clips the previous native proxy, exercising the nil-focus handoff.
+        // fully clips the previous native proxy, exercising the native focus handoff.
         // Repeat both directions: UIKit must also complete later handoffs after
         // the prior source proxy has already left its focus hierarchy.
         for _ in 0..<3 {
