@@ -4,6 +4,7 @@ import SwiftUI
 /// Reads use the same identity/cancellation boundary as direct service calls.
 @MainActor
 struct GameCenterProgressDataView: View {
+    @Environment(\.gameCenterPresentationRevision) private var presentationRevision
     let services: GameCenterServices
     let destination: GameCenterDestination
     @State private var error: String?
@@ -35,7 +36,9 @@ struct GameCenterProgressDataView: View {
                 case .leaderboards:
                     if services.leaderboards.catalog.isEmpty && !loading && error == nil { Text("No leaderboards available.") }
                     ForEach(services.leaderboards.catalog) { board in
-                        Button(board.title ?? board.identifier) { services.present(.leaderboard(board.identifier)) }
+                        Button(board.title ?? board.identifier) {
+                            services.performPresentationAction(revision: presentationRevision) { services.present(.leaderboard(board.identifier)) }
+                        }
                     }
                 case .leaderboard(let identifier):
                     if let page = services.leaderboards.lastResults, page.identifier == identifier {
@@ -54,11 +57,13 @@ struct GameCenterProgressDataView: View {
                             Button("More scores") { pageStart += 25 }.disabled(loading)
                         }
                     }
-                    Button("All leaderboards") { services.present(.leaderboards) }
+                    Button("All leaderboards") {
+                        services.performPresentationAction(revision: presentationRevision) { services.present(.leaderboards) }
+                    }
                 default: EmptyView()
                 }
                 Button(error == nil ? "Refresh" : "Try again") { refresh += 1 }.disabled(loading)
-                Button("Done") { services.dismiss() }
+                Button("Done") { services.performPresentationAction(revision: presentationRevision) { services.dismiss() } }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)

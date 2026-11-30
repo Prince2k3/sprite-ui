@@ -62,6 +62,17 @@ public final class GameCenterServices {
     @ObservationIgnored private var lastAuthenticatedPlayer: NetworkPeerID?
     private(set) var presentationRevision: UInt64 = 0
 
+    var presentsServiceSheet: Bool {
+        guard let destination else { return false }
+        if isPreview { return true }
+        return capabilities.route(for: destination, isPreview: isPreview).usesSheet
+    }
+
+    var nativeDashboardDestination: GameCenterDestination? {
+        guard !isPreview, let destination, capabilities.route(for: destination) == .nativeDashboard else { return nil }
+        return destination
+    }
+
     public init(mode: GameCenterServicesMode = .live) {
         self.mode = mode
         let context = GameCenterServiceContext(mode: mode)
@@ -253,6 +264,13 @@ public final class GameCenterServices {
     }
 
     func recordFailure(_ error: any Error) { lastError = gameCenterServiceFailure(error) }
+
+    func performPresentationAction(revision: UInt64?, _ action: () -> Void) {
+        if let revision {
+            guard destination != nil, presentationRevision == revision else { return }
+        }
+        action()
+    }
 
     func finishPresentation(revision: UInt64, error: (any Error)? = nil) {
         guard destination != nil, presentationRevision == revision else { return }

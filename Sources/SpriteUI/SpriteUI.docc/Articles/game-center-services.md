@@ -89,6 +89,10 @@ Live tvOS keeps its native authentication, achievement/leaderboard dashboard, an
 
 Simulators use the same native dashboard routes as their device platform.
 SpriteUI does not substitute a custom dashboard based on Simulator detection.
+Native dashboard requests trigger GameKit from the app's existing window, using
+an invisible anchor with no intermediate SwiftUI sheet. If sign-in is needed,
+the dashboard waits for the sign-in sheet to finish dismissing first. Setup,
+preview, and other SpriteUI service screens keep their own sheets.
 Authentication, entitlements, configured Game Center resources, and the runtime's
 GameKit services still need to work. If a native trigger completes without ever
 presenting the dashboard, the request reports `lastError == .unavailable`.

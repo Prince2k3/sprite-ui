@@ -6,6 +6,40 @@ import Testing
 @MainActor @Suite struct GameCenterPlatformServicesTests {
     private let player = NetworkPeer(id: .init(rawValue: "catalog-player"), displayName: "Catalog player")
 
+    @Test func nativeDashboardNeverRequestsAnIntermediateSheet() {
+        #expect(!GameCenterCapabilities.PresentationRoute.nativeDashboard.usesSheet)
+        #expect(!GameCenterCapabilities.PresentationRoute.unavailable.usesSheet)
+        #expect(GameCenterCapabilities.PresentationRoute.standard.usesSheet)
+        #expect(GameCenterCapabilities.PresentationRoute.data.usesSheet)
+    }
+
+    @Test func previewAndSetupScreensRetainTheirOwnSheets() {
+        let services = GameCenterServices.preview()
+        #expect(!services.presentsServiceSheet)
+        for destination in [GameCenterDestination.setup, .achievements, .leaderboards, .leaderboard("scores"),
+                            .activityDefinition("activity"), .challengeOverview, .challengeDefinition("challenge"), .matchmaking] {
+            services.present(destination)
+            #expect(services.presentsServiceSheet)
+            #expect(services.nativeDashboardDestination == nil)
+        }
+        services.dismiss()
+        #expect(!services.presentsServiceSheet)
+    }
+
+    @Test func unauthenticatedDashboardRequestOnlyPresentsTheSignInSheet() {
+        let services = GameCenterServices(mode: .live)
+        services.present(.leaderboards)
+        if services.capabilities.supportsNativeDashboard {
+            #expect(services.destination == .signIn)
+            #expect(services.presentsServiceSheet)
+        } else {
+            #expect(services.destination == nil)
+            #expect(!services.presentsServiceSheet)
+            #expect(services.lastError == .unavailable)
+        }
+        #expect(services.nativeDashboardDestination == nil)
+    }
+
     @Test func capabilityMatrixSeparatesNativeDataFromNativeUI() {
         for platform in GameCenterCapabilities.Platform.allCases {
             for version in [11, 18, 25, 26, 27] {

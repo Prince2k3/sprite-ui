@@ -45,7 +45,10 @@ public struct GameCenterCapabilities: Equatable, Sendable {
         supportsNativeSocialDashboard = (platform == .iOS || platform == .macOS) && majorVersion >= 26
     }
 
-    enum PresentationRoute: Equatable { case standard, data, nativeDashboard, unavailable }
+    enum PresentationRoute: Equatable {
+        case standard, data, nativeDashboard, unavailable
+        var usesSheet: Bool { self == .standard || self == .data }
+    }
 
     func route(for destination: GameCenterDestination, isPreview: Bool = false) -> PresentationRoute {
         switch destination {

@@ -5,7 +5,15 @@ private struct GameCenterServicesEnvironmentKey: EnvironmentKey {
     static let defaultValue: GameCenterServices? = nil
 }
 
+private struct GameCenterPresentationRevisionKey: EnvironmentKey {
+    static let defaultValue: UInt64? = nil
+}
+
 extension EnvironmentValues {
+    var gameCenterPresentationRevision: UInt64? {
+        get { self[GameCenterPresentationRevisionKey.self] }
+        set { self[GameCenterPresentationRevisionKey.self] = newValue }
+    }
     /// The app-scoped services installed by `View.gameCenter(_:)`.
     public var gameCenterServices: GameCenterServices? {
         get { self[GameCenterServicesEnvironmentKey.self] }
@@ -16,6 +24,7 @@ extension EnvironmentValues {
 extension View {
     /// Installs the shared environment and one presentation host. Apply once to
     /// a stable parent view; present destinations through the services object.
+    /// Native dashboards use the existing window without an intermediate sheet.
     /// No authentication or matchmaking starts just because a view appears.
     public func gameCenter(_ services: GameCenterServices) -> some View {
         modifier(GameCenterServicesModifier(services: services))
@@ -26,11 +35,43 @@ extension View {
 private struct GameCenterServicesModifier: ViewModifier {
     let services: GameCenterServices
     @Environment(\.scenePhase) private var scenePhase
+    @State private var sheets = GameCenterServiceSheetState()
     func body(content: Content) -> some View {
+        let sheetCycle = sheets.cycle
         content
             .environment(\.gameCenterServices, services)
-            .sheet(isPresented: Binding(get: { services.destination != nil }, set: { if !$0 { services.dismiss() } })) {
-                GameCenterServicesSheet(services: services)
+            .background {
+                if sheetCycle == nil, let destination = services.nativeDashboardDestination {
+                    let revision = services.presentationRevision
+                    GameCenterDashboardPresentation(destination: destination, isCurrent: {
+                        services.presentationRevision == revision && services.nativeDashboardDestination == destination
+                    }) {
+                        services.finishPresentation(revision: revision)
+                    } failed: {
+                        services.finishPresentation(revision: revision, error: GameCenterServiceError.unavailable)
+                    }
+                    .id(revision)
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .sheet(isPresented: Binding(get: { sheets.cycle?.isPresented == true }, set: { presented in
+                if !presented, let id = sheetCycle?.id, let revision = sheets.requestDismissal(cycleID: id) {
+                    services.finishPresentation(revision: revision)
+                }
+            }), onDismiss: { if let id = sheetCycle?.id { sheets.dismissed(cycleID: id) } }) {
+                if let sheetCycle {
+                    GameCenterServicesSheet(services: services, destination: sheetCycle.request.destination,
+                                            revision: sheetCycle.request.revision)
+                        .onAppear { sheets.appeared(cycleID: sheetCycle.id) }
+                }
+            }
+            .onChange(of: services.presentationRevision, initial: true) { _, revision in
+                let request = services.presentsServiceSheet ? services.destination.map {
+                    GameCenterServiceSheetState.Request(revision: revision, destination: $0)
+                } : nil
+                sheets.update(request)
             }
             .onChange(of: services.multiplayer.authenticationState, initial: true) { _, _ in services.authenticationDidChange() }
             .onChange(of: services.multiplayer.localPeer?.id) { _, _ in services.authenticationDidChange() }
@@ -86,9 +127,11 @@ public struct GameCenterServicesView: View {
 @MainActor
 private struct GameCenterServicesSheet: View {
     let services: GameCenterServices
+    let destination: GameCenterDestination
+    let revision: UInt64
     var body: some View {
         Group {
-            switch services.destination {
+            switch destination {
             case .signIn:
                 if services.isPreview {
                     message(title: "Local preview", text: "Preview services use a local identity. No Game Center sign-in is needed.")
@@ -104,17 +147,11 @@ private struct GameCenterServicesSheet: View {
             case .challenges:
                 GameCenterChallengesView(services: services)
             case .achievements, .leaderboards, .leaderboard, .activityDefinition, .challengeOverview, .challengeDefinition:
-                if let destination = services.destination, services.capabilities.route(for: destination, isPreview: services.isPreview) == .data {
+                if services.capabilities.route(for: destination, isPreview: services.isPreview) == .data {
                     GameCenterProgressDataView(services: services, destination: destination)
-                        .id(services.presentationRevision)
+                        .id(revision)
                 } else if services.isPreview {
                     message(title: "Local preview", text: "Preview progress, scores, activities, and challenge attempts stay on this device. Native invitations and friend challenges require configured Game Center resources and an account.")
-                } else if let destination = services.destination {
-                    let revision = services.presentationRevision
-                    GameCenterDashboardPresentation(destination: destination) { services.finishPresentation(revision: revision) } failed: {
-                        services.finishPresentation(revision: revision, error: GameCenterServiceError.unavailable)
-                    }
-                    .id(revision)
                 }
             case .setup:
                 ScrollView {
@@ -131,12 +168,14 @@ private struct GameCenterServicesSheet: View {
                         Text("4. For a sandboxed Mac app, permit incoming and outgoing network connections.")
                         Text("5. Run the bundled check-game-center-setup.py tool against the built app to inspect its signed entitlements. Server configuration requires a separate check in App Store Connect.")
                         Text("Preview mode tests local behavior. Verify live services in a signed build using your Game Center test accounts.").foregroundStyle(.secondary)
-                        Button("Done") { services.dismiss() }.buttonStyle(.borderedProminent)
+                        Button("Done") { services.finishPresentation(revision: revision) }.buttonStyle(.borderedProminent)
                     }.padding()
                 }
-            case nil: EmptyView()
             }
         }
+        .environment(\.gameCenterPresentationRevision, revision)
+        .disabled(services.presentationRevision != revision)
+        .allowsHitTesting(services.presentationRevision == revision)
         #if os(tvOS)
         .frame(minWidth: 640, minHeight: 480)
         #elseif !os(watchOS)
@@ -147,7 +186,7 @@ private struct GameCenterServicesSheet: View {
         VStack(spacing: 16) {
             Text(title).font(.headline)
             Text(text).multilineTextAlignment(.center)
-            Button("Done") { services.dismiss() }
+            Button("Done") { services.finishPresentation(revision: revision) }
         }.padding()
     }
 }
@@ -234,70 +273,89 @@ private func triggerDashboard(_ destination: GameCenterDestination, finished: @e
 
 #endif
 
+#if !os(watchOS)
+@MainActor
+private func dashboardWindowHost(destination: GameCenterDestination,
+                                 isCurrent: @escaping @MainActor () -> Bool,
+                                 finished: @escaping @MainActor () -> Void,
+                                 failed: @escaping @MainActor () -> Void) -> GameCenterDashboardWindowHost<DashboardWindow> {
+    let observer = GameCenterDashboardObserver(finished: finished, failed: failed)
+    return GameCenterDashboardWindowHost(isCurrent: isCurrent, begin: { window in
+        guard GKLocalPlayer.local.isAuthenticated, !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
+        GKAccessPoint.shared.parentWindow = window
+        observer.start(destination)
+    }, end: { observer.cancel() })
+}
+#endif
+
 #if os(iOS) || os(tvOS) || os(visionOS)
 import UIKit
+private typealias DashboardWindow = UIWindow
+
 @MainActor
-private struct GameCenterDashboardPresentation: UIViewControllerRepresentable {
+private struct GameCenterDashboardPresentation: UIViewRepresentable {
     let destination: GameCenterDestination
+    let isCurrent: @MainActor () -> Bool
     let finished: @MainActor () -> Void
     let failed: @MainActor () -> Void
-    func makeUIViewController(context: Context) -> DashboardHost { DashboardHost(destination: destination, finished: finished, failed: failed) }
-    func updateUIViewController(_ controller: DashboardHost, context: Context) {}
-    static func dismantleUIViewController(_ controller: DashboardHost, coordinator: ()) { controller.observer.cancel() }
 
-    final class DashboardHost: UIViewController {
-        let destination: GameCenterDestination
-        let finished: @MainActor () -> Void
-        let failed: @MainActor () -> Void
-        let observer: GameCenterDashboardObserver
-        var triggered = false
-        init(destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
-            self.destination = destination; self.finished = finished; self.failed = failed
-            observer = GameCenterDashboardObserver(finished: finished, failed: failed)
-            super.init(nibName: nil, bundle: nil)
-        }
-        required init?(coder: NSCoder) { nil }
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard !triggered else { return }; triggered = true
-            guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
-                  !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
-            GKAccessPoint.shared.parentWindow = window
-            observer.start(destination)
+    func makeCoordinator() -> GameCenterDashboardWindowHost<UIWindow> {
+        dashboardWindowHost(destination: destination, isCurrent: isCurrent, finished: finished, failed: failed)
+    }
+    func makeUIView(context: Context) -> DashboardAnchor {
+        let view = DashboardAnchor(frame: .zero)
+        view.isHidden = true
+        view.isUserInteractionEnabled = false
+        let host = context.coordinator
+        view.windowChanged = { [weak host] window in host?.attach(to: window) }
+        return view
+    }
+    func updateUIView(_ view: DashboardAnchor, context: Context) { context.coordinator.attach(to: view.window) }
+    static func dismantleUIView(_ view: DashboardAnchor, coordinator: GameCenterDashboardWindowHost<UIWindow>) {
+        view.windowChanged = nil
+        coordinator.cancel()
+    }
+
+    final class DashboardAnchor: UIView {
+        var windowChanged: (@MainActor (UIWindow?) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            windowChanged?(window)
         }
     }
 }
 #elseif os(macOS)
 import AppKit
+private typealias DashboardWindow = NSWindow
+
 @MainActor
-private struct GameCenterDashboardPresentation: NSViewControllerRepresentable {
+private struct GameCenterDashboardPresentation: NSViewRepresentable {
     let destination: GameCenterDestination
+    let isCurrent: @MainActor () -> Bool
     let finished: @MainActor () -> Void
     let failed: @MainActor () -> Void
-    func makeNSViewController(context: Context) -> DashboardHost { DashboardHost(destination: destination, finished: finished, failed: failed) }
-    func updateNSViewController(_ controller: DashboardHost, context: Context) {}
-    static func dismantleNSViewController(_ controller: DashboardHost, coordinator: ()) { controller.observer.cancel() }
 
-    final class DashboardHost: NSViewController {
-        let destination: GameCenterDestination
-        let finished: @MainActor () -> Void
-        let failed: @MainActor () -> Void
-        let observer: GameCenterDashboardObserver
-        var triggered = false
-        init(destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
-            self.destination = destination; self.finished = finished; self.failed = failed
-            observer = GameCenterDashboardObserver(finished: finished, failed: failed)
-            super.init(nibName: nil, bundle: nil)
-        }
-        required init?(coder: NSCoder) { nil }
-        override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 320)) }
-        override func viewDidAppear() {
-            super.viewDidAppear()
-            guard !triggered else { return }; triggered = true
-            guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
-                  !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
-            GKAccessPoint.shared.parentWindow = window
-            observer.start(destination)
+    func makeCoordinator() -> GameCenterDashboardWindowHost<NSWindow> {
+        dashboardWindowHost(destination: destination, isCurrent: isCurrent, finished: finished, failed: failed)
+    }
+    func makeNSView(context: Context) -> DashboardAnchor {
+        let view = DashboardAnchor(frame: .zero)
+        view.isHidden = true
+        let host = context.coordinator
+        view.windowChanged = { [weak host] window in host?.attach(to: window) }
+        return view
+    }
+    func updateNSView(_ view: DashboardAnchor, context: Context) { context.coordinator.attach(to: view.window) }
+    static func dismantleNSView(_ view: DashboardAnchor, coordinator: GameCenterDashboardWindowHost<NSWindow>) {
+        view.windowChanged = nil
+        coordinator.cancel()
+    }
+
+    final class DashboardAnchor: NSView {
+        var windowChanged: (@MainActor (NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            windowChanged?(window)
         }
     }
 }
@@ -305,10 +363,9 @@ private struct GameCenterDashboardPresentation: NSViewControllerRepresentable {
 @MainActor
 private struct GameCenterDashboardPresentation: View {
     let destination: GameCenterDestination
+    let isCurrent: @MainActor () -> Bool
     let finished: @MainActor () -> Void
     let failed: @MainActor () -> Void
-    var body: some View {
-        Text("Game Center dashboard is unavailable on watchOS.").onAppear { failed() }
-    }
+    var body: some View { EmptyView().onAppear { failed() } }
 }
 #endif

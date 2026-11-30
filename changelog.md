@@ -11,6 +11,9 @@ type: permanent
 
 ## 0.5.5 — 2026-11-29
 
+- Present native Game Center dashboards directly from the app's existing window,
+  without an intermediate SwiftUI sheet. Keep sign-in handoff and stale-callback
+  protection, and cancel queued presentation when its window anchor is removed.
 - Avoid a forced Objective-C date bridge when GameKit omits a leaderboard entry's
   date or an achievement's last-reported date. Preserve the missing value as nil.
 - Restore native Game Center dashboard routing on Simulators. Report a trigger

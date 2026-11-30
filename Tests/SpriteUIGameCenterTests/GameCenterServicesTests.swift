@@ -142,6 +142,19 @@ import Testing
         #expect(services.destination == nil && services.lastError == .unavailable)
     }
 
+    @Test func retiringSheetActionsCannotDismissOrReplaceANewerRequest() {
+        let services = GameCenterServices.preview()
+        services.present(.setup)
+        let old = services.presentationRevision
+        services.present(.challenges)
+        services.performPresentationAction(revision: old) { services.dismiss() }
+        #expect(services.destination == .challenges)
+        services.performPresentationAction(revision: old) { services.present(.leaderboards) }
+        #expect(services.destination == .challenges)
+        services.performPresentationAction(revision: services.presentationRevision) { services.dismiss() }
+        #expect(services.destination == nil)
+    }
+
     @Test func shutdownInvalidatesOutstandingContextOperations() throws {
         let context = GameCenterServiceContext(mode: .preview(player: .init(id: .init(rawValue: "player"), displayName: "Player")))
         let operation = try context.begin()
