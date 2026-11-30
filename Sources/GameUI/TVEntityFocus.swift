@@ -91,6 +91,7 @@ internal struct TVFocusRequestQueue<Request: Equatable> {
     private(set) var request: Request?
     private(set) var revision: UInt64 = 0
     private var scheduled = false
+    private var scopeResetRevision: UInt64?
 
     mutating func enqueue(_ request: Request) -> Bool {
         if self.request != request { self.request = request; revision &+= 1 }
@@ -101,6 +102,14 @@ internal struct TVFocusRequestQueue<Request: Equatable> {
 
     func isCurrent(_ revision: UInt64) -> Bool { request != nil && self.revision == revision }
 
+    /// The first application yields after resetting its enclosing SwiftUI scope.
+    /// Retries of the same request must not repeatedly restart that reset.
+    mutating func beginScopeReset(_ revision: UInt64) -> Bool {
+        guard isCurrent(revision), scopeResetRevision != revision else { return false }
+        scopeResetRevision = revision
+        return true
+    }
+
     /// Called after applying a snapshot. A replacement needs the next callback;
     /// a renderer still on the stack needs the same request deferred again.
     mutating func finish(_ revision: UInt64, retry: Bool = false, awaitingConfirmation: Bool = false) -> Bool {
@@ -110,7 +119,7 @@ internal struct TVFocusRequestQueue<Request: Equatable> {
         return scheduled
     }
 
-    mutating func invalidate() { request = nil; revision &+= 1 }
+    mutating func invalidate() { request = nil; scopeResetRevision = nil; revision &+= 1 }
 }
 
 #if os(tvOS)
@@ -451,9 +460,14 @@ final class TVEntityFocus {
         let latest = nativeRequest(for: request.key, collectionTarget: request.collectionTarget)
         guard nativeRequests.isCurrent(revision), latest == request,
               let proxy = proxies[request.key], let controller = host.focusNavigation else { return }
-        // Reset SwiftUI's enclosing focus scope before reevaluating its preferred
-        // path. Keep requestedKey alive if that reset completes asynchronously.
-        controller.requestKeyboardFocus?()
+        // The lease queues its SwiftUI scope reset on the main queue. Yield
+        // once so that callback runs before reevaluating the window's preferred
+        // focus path. Retain and revalidate intent across both phases.
+        if nativeRequests.beginScopeReset(revision) {
+            controller.requestKeyboardFocus?()
+            retry = true
+            return
+        }
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
         guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request,
               let window = view.window else { return }
@@ -499,6 +513,16 @@ final class TVEntityFocus {
         let keys = Set(regions.map { EntityFocusSession.Key(entityID: $0.entity.id, viewportID: $0.viewportID) })
         var changed = false
         for key in Array(proxies.keys) where !keys.contains(key) {
+            // Keep UIKit's current focus ancestry until a validated reveal can
+            // transfer it. Removing the source first leaves focusedItem nil, so
+            // even a window-level focus-update request can be ignored. This
+            // proxy is already ineligible in the session and cannot activate.
+            if available, let proxy = proxies[key], proxy.isFocused, preservesScrollFocusSource {
+                proxy.cancelPresses()
+                proxy.isAccessibilityElement = false
+                proxy.updateIndicator()
+                continue
+            }
             removeGuides()
             let proxy = proxies.removeValue(forKey: key)
             proxy?.cancelPresses(); proxy?.removeFromSuperview()
@@ -543,21 +567,26 @@ final class TVEntityFocus {
         updateGuides()
     }
 
+    /// Only an in-flight, revision-checked reveal may retain the clipped native
+    /// source. Confirmation, external focus, cancellation, or invalid policy
+    /// makes the next synchronization remove it normally.
+    private var preservesScrollFocusSource: Bool {
+        guard let controller = view?.host?.focusNavigation else { return false }
+        if revealingScrollFocus, let target = revealingCollectionFocus, let source = scrollFocusSource,
+           controller.permitsCollectionFocus(target, inViewport: source.viewportID) { return true }
+        guard let key = scrollFocusDestination, controller.permitsNativeFocus(key) else { return false }
+        return revealingScrollFocus || (nativeRequests.request.map {
+            $0.key == key && nativeRequest(for: key, collectionTarget: $0.collectionTarget) == $0
+        } ?? false)
+    }
+
     func didUpdateFocus(_ context: UIFocusUpdateContext) {
         guard !stopped else { return }
         let next = (context.nextFocusedView as? EntityFocusProxy).flatMap { proxies[$0.key] === $0 ? $0 : nil }
         // Scrolling can temporarily remove the old native focus item before the
         // revealed proxy acquires focus. Preserve only this validated handoff;
         // an actual external item, Menu, detachment, or changed policy still wins.
-        let preservesCollectionHandoff: Bool
-        if revealingScrollFocus, let target = revealingCollectionFocus, let source = scrollFocusSource,
-           let controller = view?.host?.focusNavigation {
-            preservesCollectionHandoff = controller.permitsCollectionFocus(target, inViewport: source.viewportID)
-        } else { preservesCollectionHandoff = false }
-        let preservesScrollHandoff = context.nextFocusedItem == nil && (preservesCollectionHandoff || scrollFocusDestination.map { key in
-            guard let controller = view?.host?.focusNavigation, controller.permitsNativeFocus(key) else { return false }
-            return revealingScrollFocus || (nativeRequests.request.map { $0.key == key && nativeRequest(for: key, collectionTarget: $0.collectionTarget) == $0 } ?? false)
-        } == true)
+        let preservesScrollHandoff = context.nextFocusedItem == nil && preservesScrollFocusSource
         // Distinguish a nil transition from an external native item, whose key is
         // also nil in this adapter. External focus always cancels reveal intent.
         let externalHandoff = context.nextFocusedItem != nil && next == nil

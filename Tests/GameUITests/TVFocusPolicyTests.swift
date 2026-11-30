@@ -128,6 +128,40 @@ import Testing
 }
 
 @Suite struct TVFocusRequestQueueTests {
+    @Test func scopeResetsOnceBeforeApplyingEachCurrentRequest() {
+        var queue = TVFocusRequestQueue<String>()
+        _ = queue.enqueue("item-4")
+        let revision = queue.revision
+        let resetFirst = queue.beginScopeReset(revision)
+        let retry = queue.finish(revision, retry: true)
+        let resetAgain = queue.beginScopeReset(revision)
+        #expect(resetFirst && retry && !resetAgain)
+        // A duplicate frame request must not restart the scope reset.
+        _ = queue.enqueue("item-4")
+        let resetDuplicate = queue.beginScopeReset(revision)
+        #expect(!resetDuplicate && queue.isCurrent(revision))
+    }
+
+    @Test func replacingOrCancellingDuringScopeResetRejectsStaleApplication() {
+        var queue = TVFocusRequestQueue<String>()
+        _ = queue.enqueue("old-item")
+        let oldRevision = queue.revision
+        let resetOld = queue.beginScopeReset(oldRevision)
+        _ = queue.enqueue("new-item")
+        let resetStale = queue.beginScopeReset(oldRevision)
+        let retryLatest = queue.finish(oldRevision, retry: true)
+        let currentRevision = queue.revision
+        let resetCurrent = queue.beginScopeReset(currentRevision)
+        #expect(resetOld && !resetStale && retryLatest && resetCurrent)
+        queue.invalidate()
+        let resetCancelled = queue.beginScopeReset(currentRevision)
+        let retryCancelled = queue.finish(currentRevision, retry: true)
+        #expect(!resetCancelled && !retryCancelled && queue.request == nil)
+        _ = queue.enqueue("new-item")
+        let resetNew = queue.beginScopeReset(queue.revision)
+        #expect(resetNew)
+    }
+
     @Test func repeatedFrameRequestsCoalesceAndLatestTargetWins() {
         var queue = TVFocusRequestQueue<String>()
         let firstNeedsCallback = queue.enqueue("item-1")

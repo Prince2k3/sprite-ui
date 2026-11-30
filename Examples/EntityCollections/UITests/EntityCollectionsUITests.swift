@@ -136,15 +136,19 @@ final class EntityCollectionsUITests: XCTestCase {
     func testRemoteCompactViewportClipsPreviousRowDuringReveal() {
         // A 52-point viewport fits one 44-point row plus padding. Each reveal
         // fully clips the previous native proxy, exercising the nil-focus handoff.
-        for (item, offset) in [(4, 52), (7, 104)] {
-            XCUIRemote.shared.press(.down)
-            expect("focused-status", "Focused: Item \(item)")
-            expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
-        }
-        for (item, offset) in [(4, 60), (1, 8)] {
-            XCUIRemote.shared.press(.up)
-            expect("focused-status", "Focused: Item \(item)")
-            expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
+        // Repeat both directions: UIKit must also complete later handoffs after
+        // the prior source proxy has already left its focus hierarchy.
+        for _ in 0..<3 {
+            for (item, offset) in [(4, 52), (7, 104)] {
+                XCUIRemote.shared.press(.down)
+                expect("focused-status", "Focused: Item \(item)")
+                expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
+            }
+            for (item, offset) in [(4, 60), (1, 8)] {
+                XCUIRemote.shared.press(.up)
+                expect("focused-status", "Focused: Item \(item)")
+                expect("scroll-offset-status", "Scroll offset: 0,\(offset)")
+            }
         }
         expectMetric("selected-total-status", prefix: "Selections: ", equals: 0)
         XCUIRemote.shared.press(.select)

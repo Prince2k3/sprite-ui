@@ -11,6 +11,8 @@ type: permanent
 
 ## 0.6.0 — 2026-11-30
 
+- Complete the SwiftUI focus-scope reset before native tvOS focus updates,
+  retaining a clipped source only for a validated, non-interactive handoff.
 - Accept dataset updates while a focused collection is disabled without
   realizing cells or throwing; restore the latest data when it is re-enabled.
 - Add native Phone and Apple TV collection checks to CI, using fresh
