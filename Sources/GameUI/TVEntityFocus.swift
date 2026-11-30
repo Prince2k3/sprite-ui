@@ -124,6 +124,8 @@ internal struct TVFocusRequestQueue<Request: Equatable> {
 
 #if os(tvOS)
 import Dispatch
+import os
+private let tvFocusProbe = Logger(subsystem: "SpriteUIFocusProbe", category: "Focus")
 @_spi(Backend) import ECSCore
 @_spi(Backend) import SpriteBackend
 import SwiftUI
@@ -254,6 +256,7 @@ final class TVEntityFocus {
     /// Veto disallowed proxy acquisition and native escape from an active modal.
     /// Inactive/unavailable surfaces must always allow UIKit to release focus.
     func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+        tvFocusProbe.notice("SHOULD heading:\(context.focusHeading.rawValue) previous:\((context.previouslyFocusedView as? EntityFocusProxy)?.key.entityID ?? 0) next:\((context.nextFocusedView as? EntityFocusProxy)?.key.entityID ?? 0) applying:\(self.applyingNativeFocus) time:\(ProcessInfo.processInfo.systemUptime)")
         guard !stopped, let view, view.window != nil, view.isNativeSurfaceVisible,
               session.acceptsInput, let controller = view.host?.focusNavigation, controller.isEnabled else { return true }
         // UIKit resolves Remote directions before delivering responder presses.
@@ -613,6 +616,7 @@ final class TVEntityFocus {
     }
 
     func didUpdateFocus(_ context: UIFocusUpdateContext) {
+        tvFocusProbe.notice("DID heading:\(context.focusHeading.rawValue) previous:\((context.previouslyFocusedView as? EntityFocusProxy)?.key.entityID ?? 0) next:\((context.nextFocusedView as? EntityFocusProxy)?.key.entityID ?? 0) time:\(ProcessInfo.processInfo.systemUptime)")
         guard !stopped else { return }
         let next = (context.nextFocusedView as? EntityFocusProxy).flatMap { proxies[$0.key] === $0 ? $0 : nil }
         // Scrolling can temporarily remove the old native focus item before the
@@ -773,6 +777,7 @@ private final class EntityFocusProxy: UIControl {
         coordinator.addCoordinatedAnimations { self.updateIndicator() }
     }
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses { tvFocusProbe.notice("BEGIN key:\(self.key.entityID) type:\(press.type.rawValue) physical:\(press.timestamp) now:\(ProcessInfo.processInfo.systemUptime)") }
         let select = presses.filter { $0.type == .select }
         let menu = presses.filter { $0.type == .menu }
         var consumedMenu = false
@@ -796,6 +801,7 @@ private final class EntityFocusProxy: UIControl {
         if !other.isEmpty { super.pressesBegan(other, with: event) }
     }
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses { tvFocusProbe.notice("END key:\(self.key.entityID) type:\(press.type.rawValue) physical:\(press.timestamp) now:\(ProcessInfo.processInfo.systemUptime)") }
         let select = presses.filter { $0.type == .select }
         let menu = presses.filter { $0.type == .menu }
         let menuHasPriority = !menu.isEmpty || menuPress.blocksSelection
@@ -816,6 +822,7 @@ private final class EntityFocusProxy: UIControl {
         if !other.isEmpty { super.pressesEnded(other, with: event) }
     }
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses { tvFocusProbe.notice("CANCEL key:\(self.key.entityID) type:\(press.type.rawValue) physical:\(press.timestamp) now:\(ProcessInfo.processInfo.systemUptime)") }
         let select = presses.filter { $0.type == .select }
         if !select.isEmpty {
             cancelSelection()

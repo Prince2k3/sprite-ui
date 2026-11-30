@@ -4,33 +4,41 @@ on:
 permissions:
   contents: read
 jobs:
-  native-control:
+  native-held-trace:
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Compare native UIKit Remote input
+      - name: Trace held Remote navigation
         shell: bash
         run: |
           command -v xcodegen || brew install xcodegen
-          xcodegen generate --spec Tools/NativeRemoteControl/project.yml
+          xcodegen generate --spec Examples/EntityCollections/project.yml
           xcodebuild -downloadPlatform tvOS
-          control_simulator="$(xcrun simctl create 'SpriteUI Native Control Tests' com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-4th-generation-4K com.apple.CoreSimulator.SimRuntime.tvOS-27-2)"
-          trap 'xcrun simctl shutdown "$control_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$control_simulator" >/dev/null 2>&1 || true' EXIT
-          xcrun simctl boot "$control_simulator"
-          xcrun simctl bootstatus "$control_simulator" -b
-          xcodebuild -project Tools/NativeRemoteControl/RemoteControl.xcodeproj \
-            -scheme RemoteControl -destination "platform=tvOS Simulator,id=$control_simulator" \
-            -derivedDataPath .build/native-control -parallel-testing-enabled NO \
-            -resultBundlePath .build/native-control.xcresult -jobs 2 CODE_SIGNING_ALLOWED=NO test
-      - name: Preserve control results
+          hold_simulator="$(xcrun simctl create 'SpriteUI Held Remote Trace' com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-4th-generation-4K com.apple.CoreSimulator.SimRuntime.tvOS-27-2)"
+          mkdir -p .build
+          xcrun simctl boot "$hold_simulator"
+          xcrun simctl bootstatus "$hold_simulator" -b
+          xcrun simctl spawn "$hold_simulator" log stream --style compact --level debug --predicate 'subsystem == "SpriteUIFocusProbe"' > .build/native-hold-events.log 2>&1 &
+          focus_log_pid=$!
+          trap 'kill "$focus_log_pid" >/dev/null 2>&1 || true; xcrun simctl shutdown "$hold_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$hold_simulator" >/dev/null 2>&1 || true' EXIT
+          xcodebuild -project Examples/EntityCollections/EntityCollections.xcodeproj \
+            -scheme EntityCollectionsTV -destination "platform=tvOS Simulator,id=$hold_simulator" \
+            -derivedDataPath .build/native-held -parallel-testing-enabled NO \
+            -resultBundlePath .build/native-held.xcresult -jobs 2 \
+            -test-iterations 2 -run-tests-until-failure \
+            -only-testing:EntityCollectionsTVTests/EntityCollectionsUITests/testRemoteHeldDirectionStillRepeats \
+            CODE_SIGNING_ALLOWED=NO test
+      - name: Preserve trace results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: native-remote-control
-          path: .build/native-control.xcresult
+          name: native-held-trace
+          path: |
+            .build/native-held.xcresult
+            .build/native-hold-events.log
           if-no-files-found: ignore
