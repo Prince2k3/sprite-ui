@@ -1,0 +1,35 @@
+name: RemoteControl
+options:
+  bundleIdPrefix: dev.spriteui.qa
+  deploymentTarget:
+    tvOS: '18.0'
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  RemoteControl:
+    type: application
+    platform: tvOS
+    sources: [App]
+    info:
+      path: App/Info.plist
+      properties:
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+  RemoteControlTests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [Tests]
+    dependencies:
+      - target: RemoteControl
+    settings:
+      base:
+        TEST_TARGET_NAME: RemoteControl
+schemes:
+  RemoteControl:
+    build:
+      targets:
+        RemoteControl: all
+    test:
+      targets: [RemoteControlTests]
