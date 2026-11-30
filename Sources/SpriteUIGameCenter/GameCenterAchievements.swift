@@ -10,6 +10,7 @@ public struct GameCenterAchievement: Identifiable, Hashable, Sendable {
     /// Localized configured title, when metadata has been loaded.
     public let title: String?
     public let percentComplete: Double
+    /// Nil when the native response has no last-reported timestamp.
     public let lastReportedDate: Date?
 
     public init(identifier: String, percentComplete: Double, lastReportedDate: Date? = nil, title: String? = nil) {
@@ -167,10 +168,7 @@ struct GameCenterAchievementsBackend {
             }
             // Reject malformed/duplicate SDK identifiers before constructing dictionaries.
             guard Set(values.map(\.identifier)).count == values.count else { throw GameCenterServiceError.invalidData }
-            var progress = Dictionary(uniqueKeysWithValues: values.map {
-                ($0.identifier, GameCenterAchievement(identifier: $0.identifier, percentComplete: $0.percentComplete,
-                                                      lastReportedDate: $0.lastReportedDate))
-            })
+            var progress = Dictionary(uniqueKeysWithValues: values.map { ($0.identifier, snapshot($0)) })
             var seen = Set<String>()
             for description in descriptions {
                 let id = description.identifier
@@ -193,6 +191,11 @@ struct GameCenterAchievementsBackend {
             value.showsCompletionBanner = banner
             try await GKAchievement.report([value])
         })
+    }
+
+    static func snapshot(_ value: GKAchievement) -> GameCenterAchievement {
+        GameCenterAchievement(identifier: value.identifier, percentComplete: value.percentComplete,
+                              lastReportedDate: gameCenterNativeDate(from: value, forKey: #keyPath(GKAchievement.lastReportedDate)))
     }
 }
 

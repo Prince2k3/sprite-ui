@@ -24,6 +24,7 @@ public struct GameCenterLeaderboardEntry: Identifiable, Hashable, Sendable {
     public let formattedScore: String
     public let player: NetworkPeer
     public let context: UInt64
+    /// Nil when GameKit does not supply a timestamp for the entry.
     public let date: Date?
 
     public init(rank: Int, score: Int, formattedScore: String, player: NetworkPeer,
@@ -272,6 +273,7 @@ struct GameCenterLeaderboardsBackend {
     private static func snapshot(_ value: GKLeaderboard.Entry) -> GameCenterLeaderboardEntry {
         GameCenterLeaderboardEntry(rank: value.rank, score: value.score, formattedScore: value.formattedScore,
             player: NetworkPeer(id: .init(rawValue: value.player.spriteUIPlayerID), displayName: value.player.displayName),
-            context: UInt64(bitPattern: Int64(value.context)), date: value.date)
+            context: UInt64(bitPattern: Int64(value.context)),
+            date: gameCenterNativeDate(from: value, forKey: #keyPath(GKLeaderboard.Entry.date)))
     }
 }

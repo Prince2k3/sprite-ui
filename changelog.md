@@ -11,6 +11,8 @@ type: permanent
 
 ## Unreleased
 
+- Avoid a forced Objective-C date bridge when GameKit omits a leaderboard entry's
+  date or an achievement's last-reported date. Preserve the missing value as nil.
 - Restore native Game Center dashboard routing on Simulators. Report a trigger
   that never presents as unavailable, and wait for actual dismissal when it does
   present. Live watchOS dashboard requests report unavailable instead of showing
