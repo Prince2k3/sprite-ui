@@ -147,6 +147,7 @@ final class TVEntityFocus {
     private var subscriptions: [EventSubscription] = []
     private var movementObservation: TVFocusMovementObservation?
     private var synchronizing = false
+    private var synchronizationScheduled = false
     private var stopped = false
     private var requestingFocus = false
     private var applyingNativeFocus = false
@@ -386,7 +387,9 @@ final class TVEntityFocus {
         // A newer explicit request supersedes a not-yet-applied scroll movement.
         pendingScrollFocus = nil
         defer { requestingFocus = false }
-        synchronize()
+        // Explicit requests need their proxy before capturing its identity. The
+        // actual UIKit focus update remains queued outside presentation work.
+        synchronize(allowDuringRendering: true)
         let request = nativeRequest(for: key, collectionTarget: collectionTarget)
         guard let request, let proxy = proxies[key] else { return false }
         if proxy.isFocused {
@@ -498,8 +501,21 @@ final class TVEntityFocus {
         if session.isCurrentFocus(request.key) { confirmedController = controller }
     }
 
-    func synchronize() {
+    func synchronize(allowDuringRendering: Bool = false) {
         guard !stopped, !synchronizing, let view, let host = view.host, let surface = view.focusContainer else { return }
+        // Rendering events may arrive from SKView's synchronous layout render.
+        // Routine proxy updates must not enqueue more UIKit layout on that stack.
+        if host.renderer.isUpdatingPresentation && !allowDuringRendering {
+            if !synchronizationScheduled {
+                synchronizationScheduled = true
+                DispatchQueue.main.async { @MainActor [weak self] in
+                    guard let self else { return }
+                    synchronizationScheduled = false
+                    synchronize()
+                }
+            }
+            return
+        }
         synchronizing = true
         defer { synchronizing = false }
         let attached = host.focusNavigation

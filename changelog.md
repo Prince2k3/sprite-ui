@@ -20,6 +20,9 @@ type: permanent
 - Host native tvOS focus beside the renderer, preserving entity semantics and
   legacy focus proxies while hiding SpriteKit implementation nodes. Avoid
   redundant native-property updates during presentation synchronization.
+- Defer routine native TV focus synchronization out of synchronous rendering and
+  use direct-child lookups for live mask and input geometry, avoiding repeated
+  SpriteKit name-path parsing without caching mutable geometry.
 - Accept dataset updates while a focused collection is disabled without
   realizing cells or throwing; restore the latest data when it is re-enabled.
 - Add the all-platform EntityCollections sample and a DocC guide covering data

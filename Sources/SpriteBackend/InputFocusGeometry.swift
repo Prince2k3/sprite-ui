@@ -186,19 +186,19 @@ extension SpriteRenderer {
         guard !colliderAncestor else { return [] }
         let content = Self.contentRoot(node)
         var primitives: [FocusPrimitive] = []
-        if let sprite = content.childNode(withName: Self.spriteNodeName) as? SKSpriteNode,
+        if let sprite = content.children.first { $0.name == Self.spriteNodeName } as? SKSpriteNode,
            focusPresentationAllows(sprite) {
             let bounds = CGRect(x: -sprite.size.width * sprite.anchorPoint.x, y: -sprite.size.height * sprite.anchorPoint.y,
                                 width: sprite.size.width, height: sprite.size.height)
             primitives.append(.init(entity: entity, node: sprite, bounds: bounds, contains: { bounds.contains($0) }))
         }
-        if let label = content.childNode(withName: Self.textNodeName) as? SKLabelNode,
+        if let label = content.children.first { $0.name == Self.textNodeName } as? SKLabelNode,
            focusPresentationAllows(label), label.fontSize > 0, label.fontColor?.cgColor.alpha ?? 0 > 0,
            !(label.attributedText?.string ?? label.text ?? "").isEmpty {
             let bounds = label.frame
             primitives.append(.init(entity: entity, node: content, bounds: bounds, contains: { bounds.contains($0) }))
         }
-        if let shape = content.childNode(withName: Self.shapeNodeName) as? SKShapeNode,
+        if let shape = content.children.first { $0.name == Self.shapeNodeName } as? SKShapeNode,
            focusPresentationAllows(shape), let path = shape.path {
             let fill = shape.fillColor.cgColor.alpha > 0
             let stroke = shape.lineWidth > 0 && shape.strokeColor.cgColor.alpha > 0
@@ -209,7 +209,7 @@ extension SpriteRenderer {
                 (fill && path.contains($0)) || stroke?.contains($0) == true
             }))
         }
-        if let tilemap = content.childNode(withName: Self.tileMapNodeName) as? SKTileMapNode,
+        if let tilemap = content.children.first { $0.name == Self.tileMapNodeName } as? SKTileMapNode,
            focusPresentationAllows(tilemap) {
             let size = tilemap.mapSize
             let bounds = CGRect(x: -size.width * tilemap.anchorPoint.x, y: -size.height * tilemap.anchorPoint.y,

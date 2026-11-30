@@ -150,7 +150,7 @@ private func validMaskTransform(_ value: Transform) -> Bool {
 extension SpriteRenderer {
     static let maskNodeName = "__maskContent"
     static let maskKeys = ["mask.position", "mask.rotation", "mask.scale", "mask.opacity"]
-    static func contentRoot(_ node: SKNode) -> SKNode { node.childNode(withName: maskNodeName) as? MaskCropNode ?? node }
+    static func contentRoot(_ node: SKNode) -> SKNode { node.children.first { $0.name == maskNodeName } as? MaskCropNode ?? node }
     static func bindingRoot(_ type: ObjectIdentifier, node: SKNode) -> SKNode {
         let roots: [any Component.Type] = [Transform.self, PhysicsBodyComponent.self, CollisionComponent.self, CameraComponent.self, RenderGroupComponent.self, MaskComponent.self]
         return roots.contains { ObjectIdentifier($0) == type } ? node : contentRoot(node)
@@ -162,7 +162,7 @@ extension SpriteRenderer {
         removePhysicsJoints(involving: ids); needsLightingRefresh = true
     }
     static let maskBinding = Binding<MaskComponent>(apply: { new, old, node, animator in
-        let existing = node.childNode(withName: maskNodeName) as? MaskCropNode
+        let existing = node.children.first { $0.name == maskNodeName } as? MaskCropNode
         guard let value = new else {
             guard let existing else { return }
             for key in maskKeys { animator.cancel(key, on: existing.artwork) }
@@ -210,7 +210,7 @@ extension SpriteRenderer {
             animateDrawingOpacity(maskOpacity(value.opacity), on: mask, key: "mask.opacity", animator: animator)
         }
     }, present: { node, model in
-        guard let crop = node.childNode(withName: maskNodeName) as? MaskCropNode, model.isEnabled, validMaskTransform(model.transform) else { return model }
+        guard let crop = node.children.first { $0.name == maskNodeName } as? MaskCropNode, model.isEnabled, validMaskTransform(model.transform) else { return model }
         var value = model; let mask = crop.artwork
         value.transform = Transform(translation: [Float(mask.position.x), Float(mask.position.y)], rotation: Float(mask.zRotation),
                                     scale: [Float(mask.xScale), Float(mask.yScale)], zPosition: Float(mask.zPosition))
@@ -219,7 +219,7 @@ extension SpriteRenderer {
 
     func maskAllows(_ scenePoint: CGPoint, node: SKNode) -> Bool {
         guard scenePoint.x.isFinite, scenePoint.y.isFinite else { return false }
-        guard let crop = node.childNode(withName: Self.maskNodeName) as? MaskCropNode, crop.maskNode != nil else { return true }
+        guard let crop = node.children.first { $0.name == Self.maskNodeName } as? MaskCropNode, crop.maskNode != nil else { return true }
         let point = crop.convert(scenePoint, from: self)
         return crop.artwork.coverage(at: [Float(point.x), Float(point.y)]) >= 0.05
     }
