@@ -9,7 +9,7 @@ type: permanent
 
 # Changelog
 
-## Unreleased
+## 0.5.5 — 2026-11-29
 
 - Avoid a forced Objective-C date bridge when GameKit omits a leaderboard entry's
   date or an achievement's last-reported date. Preserve the missing value as nil.
