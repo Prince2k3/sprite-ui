@@ -59,7 +59,9 @@ public struct GameCenterServicesView: View {
                 .disabled(!services.capabilities.supportsRealTimeMatches)
                 Button("Turn-based games") { services.present(.turnBased) }
                 Button("Achievements") { services.present(.achievements) }
+                    .disabled(!services.isPreview && !services.capabilities.supportsNativeDashboard)
                 Button("Leaderboards") { services.present(.leaderboards) }
+                    .disabled(!services.isPreview && !services.capabilities.supportsNativeDashboard)
                 Button("Activities") { services.present(.activities) }
                     .disabled(!services.isPreview && !GameCenterActivities.isSupported)
                 Button("Challenges") { services.present(.challenges) }
@@ -151,6 +153,54 @@ private struct GameCenterServicesSheet: View {
 }
 
 #if !os(watchOS)
+/// Observe before triggering: GameKit can call its completion while visible or
+/// without having presented anything. Neither callback means "user dismissed".
+@MainActor
+private final class GameCenterDashboardObserver {
+    private let events = GameCenterDashboardEvents()
+    private var observation: NSKeyValueObservation?
+    private let finished: @MainActor () -> Void
+    private let failed: @MainActor () -> Void
+
+    init(finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
+        self.finished = finished
+        self.failed = failed
+    }
+
+    func start(_ destination: GameCenterDestination) {
+        let accessPoint = GKAccessPoint.shared
+        let events = events
+        observation = accessPoint.observe(\.isPresentingGameCenter, options: [.new]) { [weak self, events] _, change in
+            guard let isPresenting = change.newValue else { return }
+            events.presentationChanged(isPresenting: isPresenting)
+            DispatchQueue.main.async { [weak self] in self?.deliverResult() }
+        }
+        triggerDashboard(destination, finished: { [weak self] in
+            guard let self else { return }
+            events.triggerCompleted(isPresenting: accessPoint.isPresentingGameCenter)
+            self.deliverResult()
+        }, failed: { [weak self] in
+            events.failedToStart()
+            self?.deliverResult()
+        })
+    }
+
+    func cancel() {
+        events.cancel()
+        observation?.invalidate()
+        observation = nil
+    }
+
+    private func deliverResult() {
+        guard let result = events.takeResult() else { return }
+        cancel()
+        switch result {
+        case .finished: finished()
+        case .unavailable: failed()
+        }
+    }
+}
+
 @MainActor
 private func triggerDashboard(_ destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
     let completion = { @Sendable in DispatchQueue.main.async { finished() } }
@@ -193,14 +243,17 @@ private struct GameCenterDashboardPresentation: UIViewControllerRepresentable {
     let failed: @MainActor () -> Void
     func makeUIViewController(context: Context) -> DashboardHost { DashboardHost(destination: destination, finished: finished, failed: failed) }
     func updateUIViewController(_ controller: DashboardHost, context: Context) {}
+    static func dismantleUIViewController(_ controller: DashboardHost, coordinator: ()) { controller.observer.cancel() }
 
     final class DashboardHost: UIViewController {
         let destination: GameCenterDestination
         let finished: @MainActor () -> Void
         let failed: @MainActor () -> Void
+        let observer: GameCenterDashboardObserver
         var triggered = false
         init(destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
             self.destination = destination; self.finished = finished; self.failed = failed
+            observer = GameCenterDashboardObserver(finished: finished, failed: failed)
             super.init(nibName: nil, bundle: nil)
         }
         required init?(coder: NSCoder) { nil }
@@ -210,7 +263,7 @@ private struct GameCenterDashboardPresentation: UIViewControllerRepresentable {
             guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
                   !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
             GKAccessPoint.shared.parentWindow = window
-            triggerDashboard(destination, finished: finished, failed: failed)
+            observer.start(destination)
         }
     }
 }
@@ -223,14 +276,17 @@ private struct GameCenterDashboardPresentation: NSViewControllerRepresentable {
     let failed: @MainActor () -> Void
     func makeNSViewController(context: Context) -> DashboardHost { DashboardHost(destination: destination, finished: finished, failed: failed) }
     func updateNSViewController(_ controller: DashboardHost, context: Context) {}
+    static func dismantleNSViewController(_ controller: DashboardHost, coordinator: ()) { controller.observer.cancel() }
 
     final class DashboardHost: NSViewController {
         let destination: GameCenterDestination
         let finished: @MainActor () -> Void
         let failed: @MainActor () -> Void
+        let observer: GameCenterDashboardObserver
         var triggered = false
         init(destination: GameCenterDestination, finished: @escaping @MainActor () -> Void, failed: @escaping @MainActor () -> Void) {
             self.destination = destination; self.finished = finished; self.failed = failed
+            observer = GameCenterDashboardObserver(finished: finished, failed: failed)
             super.init(nibName: nil, bundle: nil)
         }
         required init?(coder: NSCoder) { nil }
@@ -241,7 +297,7 @@ private struct GameCenterDashboardPresentation: NSViewControllerRepresentable {
             guard let window = view.window, GKLocalPlayer.local.isAuthenticated,
                   !GKAccessPoint.shared.isPresentingGameCenter else { failed(); return }
             GKAccessPoint.shared.parentWindow = window
-            triggerDashboard(destination, finished: finished, failed: failed)
+            observer.start(destination)
         }
     }
 }

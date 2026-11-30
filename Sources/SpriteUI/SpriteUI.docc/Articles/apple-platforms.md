@@ -91,9 +91,11 @@ service features depend on frameworks that Apple does not ship everywhere.
 | Apple's GameSave adapter | Requires a supported OS 26+ deployment on iOS, iPadOS, Mac Catalyst, macOS, or visionOS; unavailable on tvOS and watchOS |
 
 TV and Watch apps can use Game Center authentication, achievements, leaderboards,
-and turn-based data where Apple's OS and account requirements are met. In 0.5.2,
-Watch uses compact SpriteUI data screens for achievements and leaderboards,
-while TV keeps GameKit's native dashboard. `GameCenterCapabilities.current`
+and turn-based data where Apple's OS and account requirements are met.
+Watch supports achievement and leaderboard data APIs, but live dashboard
+presentation is unavailable because watchOS has no native Game Center UI.
+TV and supported Simulator platforms use GameKit's native dashboard.
+`GameCenterCapabilities.current`
 reports native API availability independently of account and app configuration. Challenge
 metadata also depends on the newer GameKit APIs. Supported data access does not
 imply that a platform offers the corresponding dashboard UI.

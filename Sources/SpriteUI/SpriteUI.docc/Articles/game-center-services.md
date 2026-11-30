@@ -77,27 +77,32 @@ New in 0.5.2, `GameCenterCapabilities.current` and `services.capabilities` descr
 | `supportsChallenges` (metadata and reports) | 26+ | 26+ | 26+ |
 | `supportsNativeSocialDashboard` (activity/challenge presentation) | No | No | 26+ except visionOS |
 
-On watchOS, `.achievements`, `.leaderboards`, and `.leaderboard(identifier)` use compact, scrollable SwiftUI data screens. They show localized titles when available, achievement percentages, leaderboard ranks, player names, formatted scores, and the local player's rank. Scores load in pages of 25. Empty, loading, retry, refresh, and dismissal states are explicit. Sign-in and turn-based matchmaking screens also scroll to fit a watch. The real-time button is disabled with a watchOS availability label because the SDK excludes `GKMatch`.
+watchOS supports achievement and leaderboard data APIs, but Apple provides no
+[native Game Center dashboard on the watch](https://developer.apple.com/design/human-interface-guidelines/game-center).
+Live `.achievements`, `.leaderboards`,
+and `.leaderboard(identifier)` presentation requests report
+`lastError == .unavailable` without opening a replacement screen. Apps can use the
+data APIs in their own UI. Sign-in and turn-based matchmaking screens scroll to
+fit a watch. The real-time button is disabled because the SDK excludes `GKMatch`.
 
 Live tvOS keeps its native authentication, achievement/leaderboard dashboard, and real-time matchmaking path. Native activity/challenge dashboard actions are unavailable on tvOS, visionOS, and watchOS even where their metadata APIs are supported. The built-in social views disable those native presentation actions in live mode.
 
-Simulators also use the SwiftUI data screens for `.achievements`, `.leaderboards`,
-and `.leaderboard(identifier)`. GameKit's native dashboard service may be absent
-there even when the player is signed in. `supportsNativeDashboard` and
-`supportsNativeSocialDashboard` are false in a Simulator, so SpriteUI does not
-attempt to trigger that service. In `.live` mode these screens still request
-real account data: signing, authentication, network access, and configured
-leaderboards or achievements are still required. Loading errors appear in the
-screen with retry controls, rather than closing an empty presentation. Native-only
-activity and challenge destinations report `lastError == .unavailable` before
-opening a sheet. Physical devices retain their native dashboard routes.
+Simulators use the same native dashboard routes as their device platform.
+SpriteUI does not substitute a custom dashboard based on Simulator detection.
+Authentication, entitlements, configured Game Center resources, and the runtime's
+GameKit services still need to work. If a native trigger completes without ever
+presenting the dashboard, the request reports `lastError == .unavailable`.
+A trigger callback while the dashboard is visible does not dismiss its host;
+SpriteUI observes GameKit's presentation state and waits for dismissal.
 
 The `SpriteUIGameCenterSimulatorTests` scheme in `Examples/PlatformSupport`
 exercises runtime routing and injected service backends on an iOS Simulator
 without signing in. Signed-account data and physical dashboard checks remain
 separate from these regression tests.
 
-Preview progress destinations use these data screens on **every platform**, including Apple TV. Seed the retained instance before opening its menu:
+Explicit preview mode uses SwiftUI data screens on **every platform**, including
+Apple TV and watchOS. These are account-free preview tools, not replacements for
+the live dashboard. Seed the retained instance before opening its menu:
 
 ```swift
 import SpriteUIGameCenter

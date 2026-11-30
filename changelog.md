@@ -11,6 +11,10 @@ type: permanent
 
 ## Unreleased
 
+- Restore native Game Center dashboard routing on Simulators. Report a trigger
+  that never presents as unavailable, and wait for actual dismissal when it does
+  present. Live watchOS dashboard requests report unavailable instead of showing
+  a custom replacement; explicit preview mode retains its local data screens.
 - Boot test Simulators before launching native CI tests, disable parallel runner
   cloning, and stream platform test logs into the job output.
 - Stabilize entity layout UI tests by polling fresh accessibility snapshots and

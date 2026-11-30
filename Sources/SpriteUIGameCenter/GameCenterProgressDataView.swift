@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Account-data screens for platforms and runtimes without GameKit dashboard UI.
+/// Local progress screens for explicit, account-free preview mode.
 /// Reads use the same identity/cancellation boundary as direct service calls.
 @MainActor
 struct GameCenterProgressDataView: View {

@@ -2,13 +2,13 @@ import Foundation
 
 /// API support for this platform, OS, and runtime, independent of sign-in,
 /// entitlements, network access, and App Store Connect configuration.
-/// Simulator runtimes use data screens instead of native dashboard services.
 public struct GameCenterCapabilities: Equatable, Sendable {
     public let supportsAuthentication: Bool
     public let supportsAchievementProgress: Bool
     public let supportsLeaderboards: Bool
     public let supportsTurnBasedData: Bool
     public let supportsRealTimeMatches: Bool
+    /// Platform API availability, not proof that GameKit's service is reachable.
     public let supportsNativeDashboard: Bool
     public let supportsActivities: Bool
     /// Challenge metadata and score reporting, distinct from native social UI.
@@ -27,28 +27,22 @@ public struct GameCenterCapabilities: Equatable, Sendable {
         #else
         let platform = Platform.iOS
         #endif
-        #if targetEnvironment(simulator)
-        let isSimulator = true
-        #else
-        let isSimulator = false
-        #endif
-        return Self(platform: platform, majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
-                    isSimulator: isSimulator)
+        return Self(platform: platform, majorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
     }
 
     enum Platform: CaseIterable { case iOS, macOS, tvOS, visionOS, watchOS }
 
     // All basic data APIs predate this package's minimum deployment versions.
-    init(platform: Platform, majorVersion: Int, isSimulator: Bool = false) {
+    init(platform: Platform, majorVersion: Int) {
         supportsAuthentication = true
         supportsAchievementProgress = true
         supportsLeaderboards = true
         supportsTurnBasedData = true
         supportsRealTimeMatches = platform != .watchOS
-        supportsNativeDashboard = platform != .watchOS && !isSimulator
+        supportsNativeDashboard = platform != .watchOS
         supportsActivities = platform != .watchOS && majorVersion >= 26
         supportsChallenges = majorVersion >= 26
-        supportsNativeSocialDashboard = (platform == .iOS || platform == .macOS) && majorVersion >= 26 && !isSimulator
+        supportsNativeSocialDashboard = (platform == .iOS || platform == .macOS) && majorVersion >= 26
     }
 
     enum PresentationRoute: Equatable { case standard, data, nativeDashboard, unavailable }
@@ -56,7 +50,7 @@ public struct GameCenterCapabilities: Equatable, Sendable {
     func route(for destination: GameCenterDestination, isPreview: Bool = false) -> PresentationRoute {
         switch destination {
         case .matchmaking: supportsRealTimeMatches ? .standard : .unavailable
-        case .achievements, .leaderboards, .leaderboard: isPreview || !supportsNativeDashboard ? .data : .nativeDashboard
+        case .achievements, .leaderboards, .leaderboard: isPreview ? .data : (supportsNativeDashboard ? .nativeDashboard : .unavailable)
         case .activities: supportsActivities ? .standard : .unavailable
         case .challenges: supportsChallenges ? .standard : .unavailable
         case .activityDefinition, .challengeOverview, .challengeDefinition:
