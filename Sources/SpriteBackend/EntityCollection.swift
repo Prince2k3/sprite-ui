@@ -338,11 +338,11 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         }
         scroll.contentSize = content; scroll.offset = scroll.clampedOffset(contentSize: content)
         if container.components[ScrollContainerComponent.self] != scroll { container.components.set(scroll) }
-        if revealFocused, let id = focusedItemID, let index = indices[id] { try adjustOffset(to: index) }
-        scroll = container.components[ScrollContainerComponent.self] ?? scroll
         ensureNavigationIndex(configuration.layout)
         guard container.isActive else { lastLayout = configuration.layout; lastOffset = scroll.offset; lastViewport = scroll.size; return }
         guard configuration.isEnabled, scroll.isEnabled else { parkCells(); return }
+        if revealFocused, let id = focusedItemID, let index = indices[id] { try adjustOffset(to: index) }
+        scroll = container.components[ScrollContainerComponent.self] ?? scroll
         guard let wanted = configuration.layout.visibleIndices(itemCount: itemIDs.count, viewportSize: scroll.size,
                                                                offset: scroll.offset, overscan: configuration.overscan,
                                                                maximumCount: capacity) else { throw EntityCollectionError.insufficientCapacity }

@@ -5,7 +5,7 @@ Start with the same entities, components, and systems on each platform. Put a
 
 ## Choose your app target
 
-SpriteUI 0.5.5 supports these deployment targets:
+SpriteUI 0.6.0 supports these deployment targets:
 
 | Platform | Minimum version | Presentation |
 | --- | --- | --- |

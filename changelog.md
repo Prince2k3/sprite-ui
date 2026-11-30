@@ -9,8 +9,12 @@ type: permanent
 
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-11-30
 
+- Accept dataset updates while a focused collection is disabled without
+  realizing cells or throwing; restore the latest data when it is re-enabled.
+- Add native Phone and Apple TV collection checks to CI, using fresh
+  accessibility snapshots and preserving strict focus, selection, and pool bounds.
 - Add uniform-cell entity collections with stable item IDs, bounded pooled
   realization, scroll-anchor preservation, and revision-checked binding tokens.
 - Navigate and focus unrealized collection items through logical IDs, including

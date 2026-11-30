@@ -4,14 +4,6 @@ import XCTest
 final class EntityCollectionsUITests: XCTestCase {
     private var app: XCUIApplication!
 
-    private var predicateTimeout: TimeInterval {
-        #if os(tvOS)
-        15
-        #else
-        5
-        #endif
-    }
-
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
@@ -189,16 +181,13 @@ final class EntityCollectionsUITests: XCTestCase {
         // UIKit may start on a SwiftUI tool outside the game. Enter with native
         // Remote events, as in EntityLayout, then normalize to the first cell.
         func index() -> Int? {
-            let label = app.staticTexts["focused-status"].label
+            guard let label = observedLabel("focused-status") else { return nil }
             guard label.hasPrefix("Focused: Item ") else { return nil }
             return Int(label.split(separator: " ").last ?? "")
         }
         for _ in 0..<3 where index() == nil {
             XCUIRemote.shared.press(.up)
-            let expectation = XCTNSPredicateExpectation(predicate:
-                NSPredicate(format: "label BEGINSWITH %@", "Focused: Item "),
-                object: app.staticTexts["focused-status"])
-            _ = XCTWaiter.wait(for: [expectation], timeout: 3)
+            _ = waitForLabel("focused-status") { $0.hasPrefix("Focused: Item ") }
         }
         while let current = index(), current > 3 {
             XCUIRemote.shared.press(.up)
@@ -223,10 +212,9 @@ final class EntityCollectionsUITests: XCTestCase {
 
     private func metric(_ id: String, prefix: String,
                         file: StaticString = #filePath, line: UInt = #line) -> Int {
-        let text = app.staticTexts[id]
-        XCTAssertTrue(text.waitForExistence(timeout: 5), file: file, line: line)
-        guard let value = Self.numericMetric(text.label, prefix: prefix) else {
-            XCTFail("Unexpected metric: \(text.label)", file: file, line: line)
+        let label = waitForLabel(id) { Self.numericMetric($0, prefix: prefix) != nil }
+        guard let label, let value = Self.numericMetric(label, prefix: prefix) else {
+            recordMismatch(id, expected: "a numeric value after \(prefix)", actual: label, file: file, line: line)
             return -1
         }
         return value
@@ -242,37 +230,68 @@ final class EntityCollectionsUITests: XCTestCase {
 
     private func expectMetric(_ id: String, prefix: String, equals value: Int,
                               file: StaticString = #filePath, line: UInt = #line) {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { object, _ in
-            guard let text = object as? XCUIElement else { return false }
-            return Self.numericMetric(text.label, prefix: prefix) == value
-        }, object: app.staticTexts[id])
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: predicateTimeout), .completed, file: file, line: line)
+        expectLabel(id, description: "\(prefix)\(value)", file: file, line: line) {
+            Self.numericMetric($0, prefix: prefix) == value
+        }
     }
 
     private func expectOffsetChange(file: StaticString = #filePath, line: UInt = #line) {
-        let expectation = XCTNSPredicateExpectation(predicate:
-            NSPredicate(format: "label != %@", "Scroll offset: 0,0"),
-            object: app.staticTexts["scroll-offset-status"])
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: predicateTimeout), .completed, file: file, line: line)
+        expectLabel("scroll-offset-status", description: "a nonzero scroll offset", file: file, line: line) {
+            // Scroll offsets are clamped nonnegative. Combining both localized
+            // components' digits is zero exactly when both components are zero.
+            (Self.numericMetric($0, prefix: "Scroll offset: ") ?? 0) > 0
+        }
     }
 
     private func expect(_ id: String, _ value: String,
                         file: StaticString = #filePath, line: UInt = #line) {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", value),
-            object: app.staticTexts[id])
-        let result = XCTWaiter.wait(for: [expectation], timeout: predicateTimeout)
-        if result != .completed {
-            let actual = app.staticTexts[id].label
-            // Accessibility snapshots can complete after the waiter's deadline
-            // on a busy simulator host. Confirm a mismatch before reporting it.
-            guard actual != value else { return }
-            print("FOCUS DIAGNOSTIC expected \(id)=\(value), actual=\(actual)")
-            let screenshot = XCTAttachment(screenshot: app.screenshot())
-            screenshot.name = "Collection focus mismatch"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
-            print(app.debugDescription)
-            XCTFail("Expected \(id)=\(value), actual=\(actual)", file: file, line: line)
+        expectLabel(id, description: value, file: file, line: line) { $0 == value }
+    }
+
+    private func observedLabel(_ id: String) -> String? {
+        guard let snapshot = try? app.snapshot() else { return nil }
+        var pending: [any XCUIElementSnapshot] = [snapshot]
+        var labels: [String] = []
+        while let node = pending.popLast() {
+            if node.elementType == .staticText && node.identifier == id { labels.append(node.label) }
+            pending.append(contentsOf: node.children)
         }
+        return labels.count == 1 ? labels[0] : nil
+    }
+
+    private func waitForLabel(_ id: String, matching condition: @escaping (String) -> Bool) -> String? {
+        var matchedLabel: String?
+        let predicate = NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                guard let label = self.observedLabel(id), condition(label) else { return false }
+                matchedLabel = label
+                return true
+            }
+        }
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: nil)
+        _ = XCTWaiter.wait(for: [expectation], timeout: 15)
+        return matchedLabel ?? observedLabel(id)
+    }
+
+    private func expectLabel(_ id: String, description: String, file: StaticString, line: UInt,
+                             matching condition: @escaping (String) -> Bool) {
+        let actual = waitForLabel(id, matching: condition)
+        guard let actual, condition(actual) else {
+            recordMismatch(id, expected: description, actual: actual, file: file, line: line)
+            return
+        }
+    }
+
+    private func recordMismatch(_ id: String, expected: String, actual: String?, file: StaticString, line: UInt) {
+        let details = "\(id): expected \(expected), observed \(actual ?? "<missing or ambiguous>")"
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Collection state mismatch"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let hierarchy = XCTAttachment(string: details + "\n" + app.debugDescription)
+        hierarchy.name = "Expected and observed collection state"
+        hierarchy.lifetime = .keepAlways
+        add(hierarchy)
+        XCTFail(details, file: file, line: line)
     }
 }

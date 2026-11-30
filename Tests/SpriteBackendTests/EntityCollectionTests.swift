@@ -383,6 +383,34 @@ import Testing
         #expect(f.renderer.inputFocusRegions().contains { f.collection.itemID(for: $0.entity) == 20 })
     }
 
+    @Test(arguments: ["collection", "scroll", "container"], ["apply", "reload"])
+    func focusedUpdatesRespectDisabledPoliciesBeforeAnyRendererFlush(policy: String, operation: String) throws {
+        let f = try fixture()
+        try f.collection.apply(Array(0..<100))
+        let focused = try #require(f.collection.entity(for: 0))
+        f.world.publish(InputEvents.FocusChanged(entity: focused, isFocused: true))
+        let configured = f.observations.configured
+        switch policy {
+        case "collection": f.collection.container.components[EntityCollectionComponent.self]?.isEnabled = false
+        case "scroll": f.collection.container.components[ScrollContainerComponent.self]?.isEnabled = false
+        default: f.collection.container.isEnabled = false
+        }
+        // Intentionally do not flush: focus still names the disabled cell.
+        if operation == "apply" { try f.collection.apply(Array(0..<120)) }
+        else { try f.collection.reload([0]) }
+        #expect(f.collection.realizedCount == 0)
+        #expect(f.collection.container.children.allSatisfy { !$0.isActive })
+        #expect(f.observations.configured == configured)
+        #expect(f.collection.lastError == nil)
+        f.collection.container.components[EntityCollectionComponent.self]?.isEnabled = true
+        f.collection.container.components[ScrollContainerComponent.self]?.isEnabled = true
+        f.collection.container.isEnabled = true
+        try f.collection.update()
+        #expect(f.collection.realizedCount > 0)
+        #expect(f.collection.entity(for: 0) != nil)
+        #expect(f.collection.lastError == nil)
+    }
+
     @Test func configureFailureParksPartialResultsAndUnchangedFramesDoNotRetry() throws {
         var fails = true
         let f = try fixture(configure: { _, id in
