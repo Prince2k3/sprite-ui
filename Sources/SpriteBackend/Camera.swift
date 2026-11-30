@@ -232,9 +232,21 @@ extension SpriteRenderer {
     }
 
     private func cameraEntities() -> [Entity] {
-        world.allEntities
+        cameraEntityIDs.compactMap { world.entity(withID: $0) }
             .filter { $0.isActive && $0.components.has(CameraComponent.self) }
             .sorted { $0.id < $1.id }
+    }
+
+    /// Track membership at mutation time, while continuing to read live camera
+    /// values and ancestor activation when resolving a camera. Point projection
+    /// must not scan every unrelated entity for each corner and hit-test sample.
+    func updateCameraMembership(_ entity: Entity) {
+        if entity !== world.root, entity.world === world,
+           entity.components.has(CameraComponent.self) {
+            cameraEntityIDs.insert(entity.id)
+        } else {
+            cameraEntityIDs.remove(entity.id)
+        }
     }
 
     /// Moves every camera toward its target, keeps it in bounds and applies shake.
