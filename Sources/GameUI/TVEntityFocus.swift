@@ -463,27 +463,28 @@ final class TVEntityFocus {
         let latest = nativeRequest(for: request.key, collectionTarget: request.collectionTarget)
         guard nativeRequests.isCurrent(revision), latest == request,
               let proxy = proxies[request.key], let controller = host.focusNavigation else { return }
-        // A virtualized reveal can replace the focused proxy. Let the lease's
-        // queued SwiftUI scope reset run before reevaluating the window's path.
-        // Existing entity requests retain their established application order.
-        if request.collectionTarget != nil {
-            if nativeRequests.beginScopeReset(revision) {
-                controller.requestKeyboardFocus?()
-                retry = true
-                return
-            }
-        } else { controller.requestKeyboardFocus?() }
+        guard let window = view.window, let system = UIFocusSystem.focusSystem(for: window) else { return }
+        let focusedView = system.focusedItem as? UIView
+        let ownsFocus = focusedView.map { $0 === view || $0.isDescendant(of: view) } == true
+        // SwiftUI only needs to prepare its enclosing scope when focus enters
+        // from outside the game. Internal moves must not reset that outer scope.
+        if !ownsFocus {
+            if request.collectionTarget != nil {
+                if nativeRequests.beginScopeReset(revision) {
+                    controller.requestKeyboardFocus?()
+                    retry = true
+                    return
+                }
+            } else { controller.requestKeyboardFocus?() }
+        }
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
         guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request,
-              let window = view.window else { return }
-        let system = UIFocusSystem(for: window)
-        guard let system else { return }
-        // Never force SKView layout/focus from RenderingEvents.DidUpdate: UIKit
-        // can reenter SpriteKit and wait on the frame which is publishing it.
-        // The proxy does not yet contain focus. The common window does, and its
-        // preferred path can enter the SwiftUI scope and GameSKView's proxies.
-        window.setNeedsFocusUpdate()
-        system.requestFocusUpdate(to: window)
+              view.window === window else { return }
+        // Run outside the renderer's presentation stack. Starting at the game
+        // surface preserves its explicit preferred proxy; starting at the window
+        // can instead choose an unrelated SwiftUI control.
+        if ownsFocus { system.requestFocusUpdate(to: view) }
+        else { system.requestFocusUpdate(to: window) }
         system.updateFocusIfNeeded()
         guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request else { return }
         guard proxy.isFocused else { awaitingConfirmation = true; return }
@@ -517,13 +518,12 @@ final class TVEntityFocus {
         let semanticRegions = host.renderer.accessibilityRegions()
         let keys = Set(regions.map { EntityFocusSession.Key(entityID: $0.entity.id, viewportID: $0.viewportID) })
         var changed = false
-        let collectionHandoff = revealingCollectionFocus != nil || nativeRequests.request?.collectionTarget != nil
         for key in Array(proxies.keys) where !keys.contains(key) {
             // Keep UIKit's current focus ancestry until a validated reveal can
             // transfer it. Removing the source first leaves focusedItem nil, so
             // even a window-level focus-update request can be ignored. This
             // proxy is already ineligible in the session and cannot activate.
-            if available, collectionHandoff, let proxy = proxies[key], proxy.isFocused, preservesScrollFocusSource {
+            if available, let proxy = proxies[key], proxy.isFocused, preservesScrollFocusSource {
                 proxy.cancelPresses()
                 proxy.isAccessibilityElement = false
                 proxy.updateIndicator()
