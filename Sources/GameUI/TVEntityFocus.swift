@@ -287,7 +287,7 @@ final class TVEntityFocus {
 
     private func queueScrollFocus(from source: EntityFocusProxy, direction: EntityFocusDirection,
                                   controller: EntityFocusController) -> Bool {
-        guard source.isFocused, source.canBecomeFocused, let stamp = nativeRequest(for: source.key) else { return false }
+        guard source.isFocused, source.canBecomeFocused else { return false }
         let destination: ScrollFocusTarget
         if let target = controller.collectionNavigationTarget(from: source.key, direction: direction) {
             guard controller.permitsCollectionFocus(target, inViewport: source.key.viewportID) else { return false }
@@ -311,6 +311,9 @@ final class TVEntityFocus {
             guard canReveal else { return false }
             destination = .entity(key)
         }
+        // Ordinary visible moves belong to UIKit. Capture a source snapshot
+        // only after deciding that a deferred reveal is actually required.
+        guard let stamp = nativeRequest(for: source.key) else { return false }
         let request = ScrollFocusRequest(source: stamp, destination: destination, direction: direction,
                                          controllerRevision: controller.nativeFocusRequestRevision)
         guard pendingScrollFocus != request else { return true }
@@ -460,14 +463,16 @@ final class TVEntityFocus {
         let latest = nativeRequest(for: request.key, collectionTarget: request.collectionTarget)
         guard nativeRequests.isCurrent(revision), latest == request,
               let proxy = proxies[request.key], let controller = host.focusNavigation else { return }
-        // The lease queues its SwiftUI scope reset on the main queue. Yield
-        // once so that callback runs before reevaluating the window's preferred
-        // focus path. Retain and revalidate intent across both phases.
-        if nativeRequests.beginScopeReset(revision) {
-            controller.requestKeyboardFocus?()
-            retry = true
-            return
-        }
+        // A virtualized reveal can replace the focused proxy. Let the lease's
+        // queued SwiftUI scope reset run before reevaluating the window's path.
+        // Existing entity requests retain their established application order.
+        if request.collectionTarget != nil {
+            if nativeRequests.beginScopeReset(revision) {
+                controller.requestKeyboardFocus?()
+                retry = true
+                return
+            }
+        } else { controller.requestKeyboardFocus?() }
         guard !host.renderer.isUpdatingPresentation else { retry = true; return }
         guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request,
               let window = view.window else { return }
@@ -512,12 +517,13 @@ final class TVEntityFocus {
         let semanticRegions = host.renderer.accessibilityRegions()
         let keys = Set(regions.map { EntityFocusSession.Key(entityID: $0.entity.id, viewportID: $0.viewportID) })
         var changed = false
+        let collectionHandoff = revealingCollectionFocus != nil || nativeRequests.request?.collectionTarget != nil
         for key in Array(proxies.keys) where !keys.contains(key) {
             // Keep UIKit's current focus ancestry until a validated reveal can
             // transfer it. Removing the source first leaves focusedItem nil, so
             // even a window-level focus-update request can be ignored. This
             // proxy is already ineligible in the session and cannot activate.
-            if available, let proxy = proxies[key], proxy.isFocused, preservesScrollFocusSource {
+            if available, collectionHandoff, let proxy = proxies[key], proxy.isFocused, preservesScrollFocusSource {
                 proxy.cancelPresses()
                 proxy.isAccessibilityElement = false
                 proxy.updateIndicator()
