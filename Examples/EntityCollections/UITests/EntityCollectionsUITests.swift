@@ -133,6 +133,13 @@ final class EntityCollectionsUITests: XCTestCase {
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
     #else
+    func testNativeAccessibilityTreeExcludesSpriteKitImplementationNodes() {
+        XCTAssertTrue(app.buttons["Collection item 1"].waitForExistence(timeout: 5))
+        let hierarchy = app.debugDescription
+        XCTAssertFalse(hierarchy.contains("label: '__sprite'"))
+        XCTAssertFalse(hierarchy.contains("label: '__scrollViewport'"))
+    }
+
     func testRemoteHeldDirectionStillRepeats() {
         XCUIRemote.shared.press(.down, forDuration: 2)
         expectLabel("focused-status", description: "a later item in the first column", file: #filePath, line: #line) {

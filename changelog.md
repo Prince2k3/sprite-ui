@@ -11,20 +11,21 @@ type: permanent
 
 ## 0.6.0 — 2026-11-30
 
-- Keep directional Remote presses owned by native entity focus instead of
-  forwarding them into SpriteKit for a second navigation pass.
-- Keep native tvOS focus updates inside the game surface while it owns focus,
-  retaining clipped sources only during a validated, non-interactive handoff.
-- Accept dataset updates while a focused collection is disabled without
-  realizing cells or throwing; restore the latest data when it is re-enabled.
-- Add native Phone and Apple TV collection checks to CI, using fresh
-  accessibility snapshots and preserving strict focus, selection, and pool bounds.
 - Add uniform-cell entity collections with stable item IDs, bounded pooled
   realization, scroll-anchor preservation, and revision-checked binding tokens.
 - Navigate and focus unrealized collection items through logical IDs, including
   deferred native tvOS focus, without creating offscreen proxy entities.
-- Add the all-platform EntityCollections sample, collection regression tests, and
-  a DocC guide covering data ownership, reuse, focus, and capacity budgets.
+- Keep native tvOS focus updates inside the game surface while it owns focus,
+  retaining clipped sources only during a validated, non-interactive handoff.
+- Host native tvOS focus beside the renderer, preserving entity semantics and
+  legacy focus proxies while hiding SpriteKit implementation nodes. Avoid
+  redundant native-property updates during presentation synchronization.
+- Accept dataset updates while a focused collection is disabled without
+  realizing cells or throwing; restore the latest data when it is re-enabled.
+- Add the all-platform EntityCollections sample and a DocC guide covering data
+  ownership, reuse, focus, and capacity budgets.
+- Add native Phone and Apple TV collection checks to CI, preserving strict focus,
+  selection, accessibility, and pool bounds, including settled and held input.
 
 ## 0.5.5 — 2026-11-29
 

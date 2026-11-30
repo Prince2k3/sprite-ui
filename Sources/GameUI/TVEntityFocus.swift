@@ -158,6 +158,8 @@ final class TVEntityFocus {
     private struct NativeFocusRequest: Equatable {
         let key: EntityFocusSession.Key
         let view: ObjectIdentifier
+        let surface: ObjectIdentifier
+        let window: ObjectIdentifier
         let host: ObjectIdentifier
         let controller: ObjectIdentifier
         let proxy: ObjectIdentifier
@@ -233,7 +235,7 @@ final class TVEntityFocus {
                     if requestedKey == key { nativeRequests.invalidate() }
                     if session.focusedKey == key { session.cancel() }
                 }
-                self.view?.setNeedsFocusUpdate()
+                self.view?.focusContainer?.setNeedsFocusUpdate()
             }
         ]
     }
@@ -401,10 +403,11 @@ final class TVEntityFocus {
 
     private func nativeRequest(for key: EntityFocusSession.Key, collectionTarget: EntityCollectionNavigationTarget? = nil) -> NativeFocusRequest? {
         guard !stopped, let view, let host = view.host, host.nativeView === view,
-              view.entityFocus === self, view.window != nil, view.isNativeSurfaceVisible,
+              view.entityFocus === self, let window = view.window, let surface = view.focusContainer,
+              surface.gameView === view, surface.window === window, view.isNativeSurfaceVisible,
               session.acceptsInput, let controller = host.focusNavigation, controller.isEnabled,
               controller.host === host, controller.permitsNativeFocus(key),
-              let proxy = proxies[key], proxy.window != nil, proxy.canBecomeFocused,
+              let proxy = proxies[key], proxy.superview === surface, proxy.window === window, proxy.canBecomeFocused,
               let entity = host.world.entity(withID: key.entityID) else { return nil }
         if let collectionTarget {
             guard collectionTarget.isCurrent, controller.permitsCollectionFocus(collectionTarget, inViewport: key.viewportID) else { return nil }
@@ -418,7 +421,8 @@ final class TVEntityFocus {
         }
         let viewport = host.renderer.resolvedViewports.first { $0.id == key.viewportID }
         let camera = viewport?.camera.flatMap { host.world.entity(withID: $0) } ?? host.renderer.activeCamera
-        return NativeFocusRequest(key: key, view: ObjectIdentifier(view), host: ObjectIdentifier(host),
+        return NativeFocusRequest(key: key, view: ObjectIdentifier(view), surface: ObjectIdentifier(surface),
+                                  window: ObjectIdentifier(window), host: ObjectIdentifier(host),
                                   controller: ObjectIdentifier(controller), proxy: ObjectIdentifier(proxy),
                                   hierarchy: hierarchy, inputTarget: host.renderer.inputTargetRevision(of: entity),
                                   visibility: host.renderer.visibilityRevision(of: entity, inViewport: key.viewportID),
@@ -463,9 +467,10 @@ final class TVEntityFocus {
         let latest = nativeRequest(for: request.key, collectionTarget: request.collectionTarget)
         guard nativeRequests.isCurrent(revision), latest == request,
               let proxy = proxies[request.key], let controller = host.focusNavigation else { return }
-        guard let window = view.window, let system = UIFocusSystem.focusSystem(for: window) else { return }
+        guard let window = view.window, let surface = view.focusContainer,
+              let system = UIFocusSystem.focusSystem(for: window) else { return }
         let focusedView = system.focusedItem as? UIView
-        let ownsFocus = focusedView.map { $0 === view || $0.isDescendant(of: view) } == true
+        let ownsFocus = focusedView.map { $0 === surface || $0.isDescendant(of: surface) } == true
         // SwiftUI only needs to prepare its enclosing scope when focus enters
         // from outside the game. Internal moves must not reset that outer scope.
         if !ownsFocus {
@@ -483,7 +488,7 @@ final class TVEntityFocus {
         // Run outside the renderer's presentation stack. Starting at the game
         // surface preserves its explicit preferred proxy; starting at the window
         // can instead choose an unrelated SwiftUI control.
-        if ownsFocus { system.requestFocusUpdate(to: view) }
+        if ownsFocus { system.requestFocusUpdate(to: surface) }
         else { system.requestFocusUpdate(to: window) }
         system.updateFocusIfNeeded()
         guard nativeRequests.isCurrent(revision), nativeRequest(for: request.key, collectionTarget: request.collectionTarget) == request else { return }
@@ -494,7 +499,7 @@ final class TVEntityFocus {
     }
 
     func synchronize() {
-        guard !stopped, !synchronizing, let view, let host = view.host else { return }
+        guard !stopped, !synchronizing, let view, let host = view.host, let surface = view.focusContainer else { return }
         synchronizing = true
         defer { synchronizing = false }
         let attached = host.focusNavigation
@@ -540,11 +545,14 @@ final class TVEntityFocus {
             if let existing = proxies[key] { proxy = existing }
             else {
                 proxy = EntityFocusProxy(key: key, session: session)
-                proxies[key] = proxy; view.addSubview(proxy); changed = true
+                proxies[key] = proxy; surface.addSubview(proxy); changed = true
             }
             proxy.navigation = attached
-            proxy.frame = region.frame
-            proxy.accessibilityLabel = region.entity.name.isEmpty ? "Game item" : region.entity.name
+            // Reassigning unchanged native properties can invalidate layout and
+            // focus while SpriteKit is publishing its rendering callback.
+            if proxy.frame != region.frame { proxy.frame = region.frame }
+            let label = region.entity.name.isEmpty ? "Game item" : region.entity.name
+            if proxy.accessibilityLabel != label { proxy.accessibilityLabel = label }
             // Explicit semantics are presented by the shared accessibility overlay.
             var ancestor: Entity? = region.entity
             var semanticOwner: Entity?
@@ -559,14 +567,16 @@ final class TVEntityFocus {
             let replaced = semanticRegions.contains {
                 $0.entity === semanticOwner && $0.viewportID == region.viewportID
             }
-            proxy.isAccessibilityElement = !hidden && !replaced
-            proxy.isEnabled = session.isEligible(key) && (attached?.isEnabled ?? true)
+            let accessible = !hidden && !replaced
+            if proxy.isAccessibilityElement != accessible { proxy.isAccessibilityElement = accessible }
+            let enabled = session.isEligible(key) && (attached?.isEnabled ?? true)
                 && (activeController?.permitsNativeFocus(key) ?? true)
+            if proxy.isEnabled != enabled { proxy.isEnabled = enabled }
             if !proxy.isEnabled { proxy.cancelPresses() }
             proxy.updateIndicator()
         }
         if let requestedKey, !keys.contains(requestedKey) { nativeRequests.invalidate() }
-        if changed { view.setNeedsFocusUpdate() }
+        if changed { surface.setNeedsFocusUpdate() }
         // Retry pending native restoration now that its proxies exist.
         attached?.refresh()
         guard !stopped else { return }
@@ -615,7 +625,7 @@ final class TVEntityFocus {
     }
 
     private func updateGuides() {
-        guard let view, view.window != nil, view.isNativeSurfaceVisible, session.acceptsInput,
+        guard let view, let surface = view.focusContainer, view.window != nil, view.isNativeSurfaceVisible, session.acceptsInput,
               let controller = view.host?.focusNavigation, controller.isEnabled,
               let source = proxies.values.first(where: { $0.isFocused && $0.canBecomeFocused }) else {
             removeGuides(); return
@@ -640,12 +650,12 @@ final class TVEntityFocus {
         for spec in specs {
             guard let destination = proxies[spec.destination] else { continue }
             let guide = UIFocusGuide()
-            view.addLayoutGuide(guide)
+            surface.addLayoutGuide(guide)
             guide.preferredFocusEnvironments = [destination]
             guide.isEnabled = true
             let constraints = [
-                guide.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: spec.frame.minX - view.bounds.minX),
-                guide.topAnchor.constraint(equalTo: view.topAnchor, constant: spec.frame.minY - view.bounds.minY),
+                guide.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: spec.frame.minX - view.bounds.minX),
+                guide.topAnchor.constraint(equalTo: surface.topAnchor, constant: spec.frame.minY - view.bounds.minY),
                 guide.widthAnchor.constraint(equalToConstant: spec.frame.width),
                 guide.heightAnchor.constraint(equalToConstant: spec.frame.height)
             ]
@@ -717,23 +727,28 @@ private final class EntityFocusProxy: UIControl {
     func updateIndicator() {
         // Preserve the legacy four-point white ring when no controller is attached.
         if let navigation {
-            layer.borderWidth = 0
+            if layer.borderWidth != 0 { layer.borderWidth = 0 }
             guard let style = navigation.indicator, navigation.isEnabled, isFocused,
                   session?.focusedKey == key else {
-                indicatorLayer.isHidden = true; return
+                if !indicatorLayer.isHidden { indicatorLayer.isHidden = true }
+                return
             }
             let padding = style.padding.isFinite ? max(0, style.padding) : 0
             let lineWidth = style.lineWidth.isFinite ? max(0, style.lineWidth) : 0
             let cornerRadius = style.cornerRadius.isFinite ? max(0, style.cornerRadius) : 0
-            indicatorLayer.isHidden = false
-            indicatorLayer.strokeColor = UIColor(style.color).cgColor
-            indicatorLayer.lineWidth = lineWidth
-            indicatorLayer.path = UIBezierPath(roundedRect: bounds.insetBy(dx: -padding, dy: -padding),
-                                               cornerRadius: cornerRadius).cgPath
+            if indicatorLayer.isHidden { indicatorLayer.isHidden = false }
+            let color = UIColor(style.color).cgColor
+            if indicatorLayer.strokeColor != color { indicatorLayer.strokeColor = color }
+            if indicatorLayer.lineWidth != lineWidth { indicatorLayer.lineWidth = lineWidth }
+            let path = UIBezierPath(roundedRect: bounds.insetBy(dx: -padding, dy: -padding),
+                                    cornerRadius: cornerRadius).cgPath
+            if indicatorLayer.path != path { indicatorLayer.path = path }
         } else {
-            indicatorLayer.isHidden = true
-            layer.borderWidth = isFocused ? 4 : 0
-            layer.borderColor = UIColor.white.cgColor
+            if !indicatorLayer.isHidden { indicatorLayer.isHidden = true }
+            let width: CGFloat = isFocused ? 4 : 0
+            if layer.borderWidth != width { layer.borderWidth = width }
+            let color = UIColor.white.cgColor
+            if layer.borderColor != color { layer.borderColor = color }
         }
     }
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
@@ -741,12 +756,6 @@ private final class EntityFocusProxy: UIControl {
         if !isFocused { cancelPresses() }
         coordinator.addCoordinatedAnimations { self.updateIndicator() }
     }
-    // UIKit has already routed directional navigation before delivering presses.
-    // Do not forward those arrows into SKView for a second navigation pass.
-    private func directionalPresses(in presses: Set<UIPress>) -> Set<UIPress> {
-        presses.filter { [.upArrow, .downArrow, .leftArrow, .rightArrow].contains($0.type) }
-    }
-
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let select = presses.filter { $0.type == .select }
         let menu = presses.filter { $0.type == .menu }
@@ -767,7 +776,7 @@ private final class EntityFocusProxy: UIControl {
                 session?.beginActivation(key)
             }
         }
-        let other = presses.subtracting(select).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
+        let other = presses.subtracting(select).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesBegan(other, with: event) }
     }
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -787,7 +796,7 @@ private final class EntityFocusProxy: UIControl {
             _ = session?.endActivation(key)
         }
         if shouldCancel { _ = navigation?.cancel() }
-        let other = presses.subtracting(select).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
+        let other = presses.subtracting(select).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesEnded(other, with: event) }
     }
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -798,7 +807,7 @@ private final class EntityFocusProxy: UIControl {
         }
         let menu = presses.filter { $0.type == .menu }
         let consumedMenu = !menu.isEmpty && menuPress.end(isEligible: false).consumed
-        let other = (navigation == nil ? presses : presses.subtracting(select)).subtracting(directionalPresses(in: presses)).subtracting(consumedMenu ? menu : [])
+        let other = (navigation == nil ? presses : presses.subtracting(select)).subtracting(consumedMenu ? menu : [])
         if !other.isEmpty { super.pressesCancelled(other, with: event) }
     }
     private func cancelSelection() { selectPress.cancel(); session?.cancelActivation(for: key) }

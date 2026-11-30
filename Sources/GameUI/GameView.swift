@@ -435,24 +435,13 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
     weak var host: GameHost?
 #if os(tvOS)
     var entityFocus: TVEntityFocus?
-    override var preferredFocusEnvironments: [UIFocusEnvironment] {
-        let preferred = entityFocus?.preferredFocusEnvironments ?? []
-        return preferred.isEmpty ? super.preferredFocusEnvironments : preferred
-    }
-    override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
-        super.shouldUpdateFocus(in: context) && (entityFocus?.shouldUpdateFocus(in: context) ?? true)
-    }
+    weak var focusContainer: GameTVFocusView?
     override var canBecomeFocused: Bool {
         host?.nativeInputSession != nil && entityFocus?.hasTargets != true && host?.isPresentationActive == true
     }
     var ownsInputFocus: Bool {
-        guard let item = UIFocusSystem(for: self)?.focusedItem as? UIView else { return false }
-        return item === self || item.isDescendant(of: self)
-    }
-    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-        super.didUpdateFocus(in: context, with: coordinator)
-        entityFocus?.didUpdateFocus(context)
-        host?.nativeInputSession?.refresh()
+        guard let item = UIFocusSystem.focusSystem(for: self)?.focusedItem as? UIView else { return false }
+        return item === self || item.isDescendant(of: focusContainer ?? self)
     }
 #endif
     private(set) var viewportRendering: ViewportRendering?
@@ -661,8 +650,59 @@ final class GameSKView: SKView, @preconcurrency SKViewDelegate {
 #endif
 }
 
+#if os(tvOS)
+/// UIKit focus items are siblings of SKView, outside SpriteKit's own responder
+/// and accessibility containers. Geometry remains in the renderer's coordinates.
+@MainActor
+final class GameTVFocusView: UIView {
+    let gameView: GameSKView
+
+    init(gameView: GameSKView) {
+        self.gameView = gameView
+        super.init(frame: .zero)
+        gameView.focusContainer = self
+        gameView.accessibilityElementsHidden = true
+        gameView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(gameView)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var isHidden: Bool {
+        didSet { if oldValue != isHidden { gameView.updateViewportActivity() } }
+    }
+    override var alpha: CGFloat {
+        didSet { if oldValue != alpha { gameView.updateViewportActivity() } }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if gameView.frame != bounds { gameView.frame = bounds }
+        gameView.synchronizeSurfaceGeometry()
+        gameView.entityFocus?.synchronize()
+    }
+    override var preferredFocusEnvironments: [UIFocusEnvironment] {
+        let preferred = gameView.entityFocus?.preferredFocusEnvironments ?? []
+        if !preferred.isEmpty { return preferred }
+        if gameView.canBecomeFocused { return [gameView] }
+        return super.preferredFocusEnvironments
+    }
+    override func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool {
+        super.shouldUpdateFocus(in: context) && (gameView.entityFocus?.shouldUpdateFocus(in: context) ?? true)
+    }
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        gameView.entityFocus?.didUpdateFocus(context)
+        gameView.host?.nativeInputSession?.refresh()
+    }
+}
+#endif
+
 #if os(iOS) || os(tvOS) || os(visionOS)
 private struct SKViewHost: UIViewRepresentable {
+#if os(tvOS)
+    typealias UIViewType = GameTVFocusView
+#else
+    typealias UIViewType = SKView
+#endif
     let host: GameHost
     let update: GameView.Update?
     let showsStatistics: Bool
@@ -673,15 +713,24 @@ private struct SKViewHost: UIViewRepresentable {
     let renderMonitor: GameRenderMonitor?
     let presentationSource: GamePresentationSource?
 
-    func makeUIView(context: Context) -> SKView {
+    func makeUIView(context: Context) -> UIViewType {
         // Establish the retained driver before removing any previous pane list.
         host.configureRendering(rendering, monitor: renderMonitor, presentation: presentationSource)
         host.configureViewports(viewports)
         host.surfaceRegions = surfaceRegions
+#if os(tvOS)
+        return GameTVFocusView(gameView: makeView(host: host, debug: debug))
+#else
         return makeView(host: host, debug: debug)
+#endif
     }
 
-    func updateUIView(_ view: SKView, context: Context) {
+    func updateUIView(_ surface: UIViewType, context: Context) {
+#if os(tvOS)
+        let view: SKView = surface.gameView
+#else
+        let view = surface
+#endif
         // Establish the retained driver before removing any previous pane list.
         host.configureRendering(rendering, monitor: renderMonitor, presentation: presentationSource)
         host.configureViewports(viewports)
@@ -691,7 +740,13 @@ private struct SKViewHost: UIViewRepresentable {
         host.configureDebugController(debug)
         host.runUpdate(update)
     }
-    static func dismantleUIView(_ view: SKView, coordinator: ()) { (view as? GameSKView)?.stopTrackingInput() }
+    static func dismantleUIView(_ surface: UIViewType, coordinator: ()) {
+#if os(tvOS)
+        surface.gameView.stopTrackingInput()
+#else
+        (surface as? GameSKView)?.stopTrackingInput()
+#endif
+    }
 }
 #elseif os(macOS)
 private struct SKViewHost: NSViewRepresentable {
@@ -728,7 +783,7 @@ private struct SKViewHost: NSViewRepresentable {
 #endif
 
 @MainActor
-private func makeView(host: GameHost, debug: SceneDebugController?) -> SKView {
+private func makeView(host: GameHost, debug: SceneDebugController?) -> GameSKView {
     let view = GameSKView()
     view.host = host
     host.nativeView = view
