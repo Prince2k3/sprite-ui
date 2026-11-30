@@ -128,6 +128,7 @@ public final class SpriteRenderer: SKScene {
     private var entityIDs: [ObjectIdentifier: Entity.ID] = [:]
     /// Entities whose node has a physics body.
     var bodies: Set<Entity.ID> = []
+    var cameraEntityIDs: Set<Entity.ID> = []
     var jointEntries: [Entity.ID: PhysicsJointEntry] = [:]
     var jointStatuses: [Entity.ID: PhysicsJointStatus] = [:]
     var physicsShapes: [Entity.ID: PhysicsShapeConfiguration] = [:]
@@ -898,6 +899,7 @@ extension SpriteRenderer: WorldObserver {
         node.name = entity.name.isEmpty ? "entity-\(entity.id)" : entity.name
         nodes[entity.id] = node
         entityIDs[ObjectIdentifier(node)] = entity.id
+        updateCameraMembership(entity)
 
         let parentNode: SKNode = entity.parent.flatMap { nodes[$0.id] } ?? self
         Self.childRoot(parentNode).addChild(node)
@@ -947,6 +949,7 @@ extension SpriteRenderer: WorldObserver {
         dirty[entity.id] = nil
         applied[entity.id] = nil
         bodies.remove(entity.id)
+        cameraEntityIDs.remove(entity.id)
         physicsShapes[entity.id] = nil
         // Completions waiting on this entity's actions run at the next flush, not in the
         // middle of a removal.
@@ -966,6 +969,7 @@ extension SpriteRenderer: WorldObserver {
         didChange componentType: any Component.Type,
         transaction: ActionTransaction?
     ) {
+        if componentType == CameraComponent.self { updateCameraMembership(entity) }
         if componentType == Transform.self || componentType == TransformInterpolationComponent.self
             || componentType == PhysicsBodyComponent.self || componentType == CameraComponent.self
             || componentType == CharacterControllerComponent.self || componentType == TransformConstraintComponent.self

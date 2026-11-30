@@ -108,6 +108,47 @@ private func close(_ a: SIMD2<Float>?, _ b: SIMD2<Float>, _ tolerance: Float = 1
         #expect(renderer.node(for: first)?.childNode(withName: SpriteRenderer.cameraNodeName) == nil)
     }
 
+    @Test func cameraDiscoverySeesComponentEditsBeforeFlush() {
+        let world = World()
+        let renderer = SpriteRenderer(world: world)
+        let first = Entity()
+        let second = Entity(components: CameraComponent())
+        world.addEntity(first)
+        world.addEntity(second)
+        #expect(renderer.activeCamera === second)
+        first.components.set(CameraComponent())
+        #expect(renderer.activeCamera === first)
+        first.components.remove(CameraComponent.self)
+        #expect(renderer.activeCamera === second)
+        second.components[CameraComponent.self]?.isActive = false
+        #expect(renderer.activeCamera == nil)
+        first.components.set(CameraComponent())
+        #expect(renderer.activeCamera === first)
+    }
+
+    @Test func cameraDiscoveryFollowsHierarchyAndWorldTransfers() {
+        let firstWorld = World()
+        let parent = Entity()
+        let camera = Entity(components: CameraComponent())
+        parent.addChild(camera)
+        firstWorld.addEntity(parent)
+        let firstRenderer = SpriteRenderer(world: firstWorld)
+        #expect(firstRenderer.activeCamera === camera)
+        parent.isEnabled = false
+        #expect(firstRenderer.activeCamera == nil)
+        parent.isEnabled = true
+        #expect(firstRenderer.activeCamera === camera)
+        let secondWorld = World()
+        let secondRenderer = SpriteRenderer(world: secondWorld)
+        secondWorld.addEntity(parent)
+        #expect(firstRenderer.activeCamera == nil)
+        #expect(secondRenderer.activeCamera === camera)
+        parent.removeFromParent()
+        #expect(secondRenderer.activeCamera == nil)
+        firstWorld.addEntity(parent)
+        #expect(firstRenderer.activeCamera === camera)
+    }
+
     @Test func followsItsTargetWithinBounds() throws {
         let (world, renderer, camera) = setUp(CameraComponent(
             target: .named("player"), smoothing: 0, bounds: .init(min: [-300, -100], max: [300, 100])

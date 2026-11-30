@@ -23,6 +23,8 @@ type: permanent
 - Defer routine native TV focus synchronization out of synchronous rendering and
   use direct-child lookups for live mask and input geometry, avoiding repeated
   SpriteKit name-path parsing without caching mutable geometry.
+- Track camera membership at component-mutation time so input projection avoids
+  scanning unrelated entities, while keeping camera values and activation live.
 - Accept dataset updates while a focused collection is disabled without
   realizing cells or throwing; restore the latest data when it is re-enabled.
 - Add the all-platform EntityCollections sample and a DocC guide covering data
