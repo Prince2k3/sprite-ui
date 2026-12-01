@@ -3,9 +3,9 @@ name: Entity collections and virtualization
 on:
   push:
     branches: [main]
-    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityCollections/**', '.github/workflows/entity-collections.yml']
+    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityCollections/**', 'Tools/test-collection-keyboard.py', 'Tools/simulator-keyboard.m', 'Tools/tests/test_collection_keyboard.py', '.github/workflows/entity-collections.yml']
   pull_request:
-    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityCollections/**', '.github/workflows/entity-collections.yml']
+    paths: ['Sources/ECSCore/**', 'Sources/SpriteBackend/**', 'Sources/GameUI/**', 'Package.swift', 'Examples/EntityCollections/**', 'Tools/test-collection-keyboard.py', 'Tools/simulator-keyboard.m', 'Tools/tests/test_collection_keyboard.py', '.github/workflows/entity-collections.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,14 +22,27 @@ jobs:
           - platform: iOS
             scheme: EntityCollectionsPhone
             device: iPhone-18-Pro
+            runtime: iOS-27-2
+            input: xctest
+            artifact: iphone
+          - platform: iOS
+            scheme: EntityCollectionsPhone
+            device: iPhone-Duo
+            input: native-keyboard
+            artifact: duo
           - platform: tvOS
             scheme: EntityCollectionsTV
             device: Apple-TV-4K-4th-generation-4K
+            runtime: tvOS-27-2
+            input: xctest
+            artifact: tv
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       TEST_PLATFORM: ${{ matrix.platform }}
       TEST_SCHEME: ${{ matrix.scheme }}
       TEST_DEVICE: ${{ matrix.device }}
+      TEST_RUNTIME: ${{ matrix.runtime }}
+      TEST_INPUT: ${{ matrix.input }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,22 +52,37 @@ jobs:
           command -v xcodegen || brew install xcodegen
           xcodegen generate --spec Examples/EntityCollections/project.yml
           xcodebuild -downloadPlatform "$TEST_PLATFORM"
+      - name: Test native keyboard tooling
+        run: python3 -m unittest discover -s Tools/tests -p test_collection_keyboard.py
       - name: Test native virtualization, reuse, and interaction
         shell: bash
         run: |
-          collection_simulator="$(xcrun simctl create 'SpriteUI Collections Tests' "com.apple.CoreSimulator.SimDeviceType.$TEST_DEVICE" "com.apple.CoreSimulator.SimRuntime.$TEST_PLATFORM-27-2")"
+          if [ -n "$TEST_RUNTIME" ]; then
+            collection_simulator="$(xcrun simctl create 'SpriteUI Collections Tests' "com.apple.CoreSimulator.SimDeviceType.$TEST_DEVICE" "com.apple.CoreSimulator.SimRuntime.$TEST_RUNTIME")"
+          else
+            # Let CoreSimulator choose the compatible Duo runtime, which can
+            # have a device-specific identifier instead of the standard iOS one.
+            collection_simulator="$(xcrun simctl create 'SpriteUI Duo Collections Tests' "com.apple.CoreSimulator.SimDeviceType.$TEST_DEVICE")"
+          fi
           trap 'xcrun simctl shutdown "$collection_simulator" >/dev/null 2>&1 || true; xcrun simctl delete "$collection_simulator" >/dev/null 2>&1 || true' EXIT
           xcrun simctl boot "$collection_simulator"
           xcrun simctl bootstatus "$collection_simulator" -b
-          xcodebuild -project Examples/EntityCollections/EntityCollections.xcodeproj \
-            -scheme "$TEST_SCHEME" -destination "platform=$TEST_PLATFORM Simulator,id=$collection_simulator" \
-            -derivedDataPath .build/entity-collections -parallel-testing-enabled NO \
-            -resultBundlePath .build/entity-collections.xcresult \
-            -jobs 2 CODE_SIGNING_ALLOWED=NO test
+          if [ "$TEST_INPUT" = native-keyboard ]; then
+            python3 Tools/test-collection-keyboard.py --device "$collection_simulator" \
+              --derived-data .build/entity-collections --result-bundle .build/entity-collections.xcresult
+          else
+            xcodebuild -project Examples/EntityCollections/EntityCollections.xcodeproj \
+              -scheme "$TEST_SCHEME" -destination "platform=$TEST_PLATFORM Simulator,id=$collection_simulator" \
+              -derivedDataPath .build/entity-collections -parallel-testing-enabled NO \
+              -resultBundlePath .build/entity-collections.xcresult \
+              -jobs 2 CODE_SIGNING_ALLOWED=NO test
+          fi
       - name: Preserve test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: entity-collections-${{ matrix.platform }}
-          path: .build/entity-collections.xcresult
+          name: entity-collections-${{ matrix.artifact }}
+          path: |
+            .build/entity-collections.xcresult
+            .build/entity-collections/native-keyboard-build.log
           if-no-files-found: ignore

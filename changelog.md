@@ -17,6 +17,9 @@ type: permanent
   reflow. Resize artwork through `onResize` without reconfiguring item data.
 - Extend the collection sample and DocC guide with adaptive width, variable-height
   cards, and native touch and Remote navigation checks.
+- Run Duo collection keyboard checks through a host-only native HID driver when
+  XCTest's synthetic keys do not reach the app. Preserve the same focus,
+  activation, and pooling assertions, and include Duo in native collection CI.
 
 ## 0.6.0 — 2026-11-30
 

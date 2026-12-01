@@ -76,7 +76,7 @@ final class EntityCollectionsUITests: XCTestCase {
         XCTAssertGreaterThan(metric("configure-count-status", prefix: "Configurations: "), initialConfigurations)
         XCTAssertLessThan(metric("configure-count-status", prefix: "Configurations: "), 100)
         XCTAssertGreaterThan(metric("reuse-count-status", prefix: "Reuses: "), 0)
-        app.typeKey(" ", modifierFlags: [])
+        pressKey(.space)
         expectMetric("selected-total-status", prefix: "Selections: ", equals: 2)
         expect("selected-item-status", "Selected: Item 9001 (1)")
         app.buttons["default-focus"].tap()
@@ -91,11 +91,11 @@ final class EntityCollectionsUITests: XCTestCase {
     func testNativeArrowsRevealUnrealizedRowsAndActivate() {
         app.buttons["default-focus"].tap()
         for row in 1...8 {
-            app.typeKey(.downArrow, modifierFlags: [])
+            pressKey(.down)
             expect("focused-status", "Focused: Item \(row * 3 + 1)")
         }
         expectOffsetChange()
-        app.typeKey(" ", modifierFlags: [])
+        pressKey(.space)
         expect("selected-item-status", "Selected: Item 25 (1)")
         expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
         expectBoundedPool()
@@ -107,15 +107,15 @@ final class EntityCollectionsUITests: XCTestCase {
         expect("focused-status", "Focused: Item 9001")
         // Approach from below so the focused item is also the top visible anchor.
         for id in 9002...9005 {
-            app.typeKey(.downArrow, modifierFlags: [])
+            pressKey(.down)
             expect("focused-status", "Focused: Item \(id)")
         }
         for id in (9001...9004).reversed() {
-            app.typeKey(.upArrow, modifierFlags: [])
+            pressKey(.up)
             expect("focused-status", "Focused: Item \(id)")
         }
         expect("anchor-status", "First visible: Item 9001")
-        app.typeKey(" ", modifierFlags: [])
+        pressKey(.space)
         expect("selected-item-status", "Selected: Item 9001 (1)")
 
         for (control, count) in [("insert-item", 10_001), ("remove-item", 10_000), ("reverse-items", 10_000)] {
@@ -132,6 +132,46 @@ final class EntityCollectionsUITests: XCTestCase {
         expect("selected-item-status", "Selected: Item 9001 (2)")
         expectMetric("selected-total-status", prefix: "Selections: ", equals: 2)
         expectBoundedPool()
+    }
+
+    private enum NavigationKey: String {
+        case space, up, down
+        var nativeKey: XCUIKeyboardKey {
+            switch self {
+            case .space: XCUIKeyboardKey(rawValue: " ")
+            case .up: .upArrow
+            case .down: .downArrow
+            }
+        }
+    }
+
+    private func pressKey(_ key: NavigationKey, file: StaticString = #filePath, line: UInt = #line) {
+        guard let directory = ProcessInfo.processInfo.environment["SPRITEUI_NATIVE_KEYBOARD_DIRECTORY"] else {
+            app.typeKey(key.nativeKey, modifierFlags: [])
+            return
+        }
+        // Only the UI-test runner knows this host-side bridge. The app receives
+        // native keyboard down/up events, never a call to its navigation methods.
+        let root = URL(fileURLWithPath: directory, isDirectory: true)
+        let id = UUID().uuidString
+        let request = root.appendingPathComponent("\(id).request.json")
+        let response = root.appendingPathComponent("\(id).response.json")
+        do {
+            try JSONSerialization.data(withJSONObject: ["key": key.rawValue]).write(to: request, options: .atomic)
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                FileManager.default.fileExists(atPath: response.path)
+            }, object: nil)
+            guard XCTWaiter.wait(for: [ready], timeout: 20) == .completed else {
+                XCTFail("Native keyboard delivery did not acknowledge \(key.rawValue)", file: file, line: line)
+                return
+            }
+            let result = try JSONSerialization.jsonObject(with: Data(contentsOf: response)) as? [String: Any]
+            XCTAssertEqual(result?["delivered"] as? Bool, true,
+                result?["error"] as? String ?? "Native keyboard delivery failed", file: file, line: line)
+            try FileManager.default.removeItem(at: response)
+        } catch {
+            XCTFail("Native keyboard transport: \(error)", file: file, line: line)
+        }
     }
 
     private func tapControl(_ id: String) {
