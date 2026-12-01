@@ -71,6 +71,7 @@ scroll anchors, binding generations, and focus on unrealized items.
 - ``SpriteUI/EntityCollectionBinding``
 - ``SpriteUI/EntityCollectionComponent``
 - ``SpriteUI/EntityCollectionLayout``
+- ``SpriteUI/EntityCollectionGeometry``
 - ``SpriteUI/EntityCollectionError``
 
 ### Entity layout and scrolling

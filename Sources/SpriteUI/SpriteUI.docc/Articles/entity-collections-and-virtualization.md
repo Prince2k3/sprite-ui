@@ -59,8 +59,9 @@ The pool stops engine playback and clears runtime effects on release. Use
 ## Choose geometry and a memory budget
 
 `EntityCollectionLayout` supports `.row`, `.column`, and `.grid(columns:)`.
-All cells have the same explicit `itemSize`; the layout does not measure text
-or sprite artwork. Set artwork sizes separately. `spacing` and `padding` are
+Cells use the layout's `itemSize` unless you supply an explicit size for an ID.
+The layout does not measure text or sprite artwork. Set artwork sizes separately.
+`spacing` and `padding` are
 nonnegative local scene units. The first item is at the top left of the content.
 
 `overscan` adds neighboring rows and columns around cells that intersect the
@@ -74,6 +75,83 @@ Read `itemCount`, `realizedCount`, and `pooledCount` to compare logical data,
 active cells, and allocated cells. Each frame checks the bounded realized window;
 it does not walk every item. Applying a new dataset builds its ID and navigation
 indexes once. Cell contents can have children, so choose a modest prefab too.
+
+## Fit columns to the available width
+
+Use an adaptive grid when a shop or inventory should fit more columns in a wider
+window. This example allows up to six columns, preferring at least 80 points per
+column. Each column shares the available width equally:
+
+```swift
+import SpriteUICore
+
+@MainActor
+func installResponsiveCatalog(in content: GameViewContent) throws -> EntityCollection<Int> {
+    let prefab = PrefabResource(root: Entity(components:
+        SpriteComponent(color: .cyan, size: [80, 44]), InputTargetComponent()))
+    let collection = try EntityCollection<Int>(
+        prefab: prefab, scene: content.world, viewportSize: [360, 200],
+        configuration: .init(layout: .adaptiveGrid(minimumItemWidth: 80,
+            itemHeight: 44, maximumColumns: 6, padding: 8)), capacity: 48,
+        onResize: { cell, _, size in
+            cell.components[SpriteComponent.self]?.size = size
+            cell.components[TextComponent.self]?.maxWidth = max(1, size.x - 12)
+        }
+    ) { cell, id in
+        cell.components.set(TextComponent("Item \(id)", font: .system(size: 12)))
+        cell.components.set(AccessibilityComponent(label: "Item \(id)", role: .button))
+    }
+    try collection.apply(Array(1...10_000))
+    return collection
+}
+```
+
+Set the container's `ScrollContainerComponent.size` to your available scene-space
+size when the game surface changes. The next renderer flush reflows the cells;
+call `update()` for an immediate result. A narrow viewport uses one column, even
+if it is smaller than the preferred minimum. Increase the pool capacity if your
+largest supported window can show more cells.
+
+`onResize` adjusts artwork after configuration and whenever a retained cell's
+resolved size changes. New cells are disabled; retained cells may be active.
+Keep item data and input setup in the configuration closure. Do not activate,
+reparent, or recursively update a collection from this hook. Resize-only updates
+keep the cell, binding generation, and native node, so a current binding remains
+valid. A throwing hook parks cells like a configuration failure.
+
+## Give items different heights
+
+For a quest list, pass known dimensions with the IDs. The application owns these
+dimensions, just as it owns item titles and selection state:
+
+```swift
+import SpriteUICore
+
+@MainActor
+func showQuestCards(in collection: EntityCollection<Int>) throws {
+    // All other IDs use the layout's default height.
+    try collection.apply(Array(1...10_000), itemSizes: [5: [80, 88], 7: [80, 66]])
+    let cardSize = collection.size(for: 5) // No entity creation or scrolling.
+    print("Resolved card size:", cardSize as Any)
+}
+```
+
+An adaptive grid controls widths; the supplied sizes contribute their heights.
+Fixed rows, columns, and grids accept both dimensions. Each grid track fits its
+largest item, with smaller items aligned to the leading/top edge. Use
+`layoutGeometry` to inspect resolved columns, item positions, and visible indices
+without realizing cells. For pure geometry, call `layout.resolved(itemCount:viewportSize:itemSizes:)`.
+
+Omitting `itemSizes` preserves overrides for surviving IDs. Passing `[:]` resets
+them to defaults. A supplied dictionary replaces the overrides and ignores IDs
+outside the dataset; invalid sizes for known IDs reject the update before it
+changes the dataset. Text wrapping does not automatically change a card's height.
+Update its size from your own data when more space is needed.
+
+Uniform geometry uses constant storage. Explicit sizes build O(item count) item
+and track metadata when data, layout, or adaptive width changes. Scrolling uses
+cached metadata and searches intersecting tracks; it does not create or measure
+offscreen entities. The cell pool remains bounded independently of this metadata.
 
 Do not add `EntityLayoutComponent` to a collection container: the collection
 owns cell placement. Its `EntityCollectionComponent` is serializable layout
@@ -96,6 +174,9 @@ Use `apply(newIDs)` to insert, remove, or reorder items. Surviving visible IDs
 keep their cell instances. The collection preserves the first visible item and
 its pixel offset; if that item was removed, it uses the next surviving neighbor.
 A surviving focused item takes priority when it needs to stay visible.
+The same anchor and focus rules apply when viewport dimensions or layout settings
+change. An explicit scroll or `reveal` request takes precedence over a pending
+resize anchor. Disabled collections update logical geometry without realizing cells.
 Pass `preservingScrollPosition: false` to opt out of anchor preservation.
 Duplicate IDs reject the operation before changing the dataset.
 
@@ -104,7 +185,7 @@ This reruns configuration and assigns a new binding generation. Configuration
 errors leave the logical dataset installed but disable its cells. Check
 `lastError` for an automatic update failure. Correct the cause and call `update()`
 to retry. Do not call collection mutation methods recursively from configuration
-or release callbacks.
+or release or resize callbacks.
 
 ## Select data rather than a reused entity
 
@@ -168,7 +249,9 @@ users can reach more items without requiring a pointer gesture. See
 Open `Examples/EntityCollections/EntityCollections.xcodeproj`. Its Phone, Mac, TV,
 Vision, and Watch schemes cover all Apple platforms; Phone also supports iPad and
 Mac Catalyst. The sample displays 10,000 items with a bounded pool, selection
-counts stored by ID, layout choices, scrolling, far-item focus, and dataset edits.
+counts stored by ID, adaptive columns, variable heights, scrolling, far-item focus,
+and dataset edits. Choose Adaptive, then Compact width to watch the grid reflow
+without resetting selection. Toggle Variable sizes to show taller quest cards.
 Native Phone and TV UI tests exercise touch and Remote navigation across reused
 cells. Hardware controllers and VoiceOver require separate device checks.
 

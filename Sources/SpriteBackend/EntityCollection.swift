@@ -40,7 +40,7 @@ public struct EntityCollectionBinding<ItemID: Hashable & Sendable>: Hashable, Se
 /// before discarding a controller whose cells should leave the scene. Set its
 /// `EntityCollectionComponent` to change layout and its `ScrollContainerComponent`
 /// to resize or scroll. Do not add `EntityLayoutComponent`: the collection owns
-/// cell placement. Cells have uniform explicit sizes; no dynamic measurement is used.
+/// cell placement. Sizes come from explicit data; no rendered-content measurement is used.
 ///
 /// Configuration runs while the cell is disabled. Replace all item-dependent
 /// components there; pooled cells can contain a previous item's values. Root
@@ -52,6 +52,9 @@ public struct EntityCollectionBinding<ItemID: Hashable & Sendable>: Hashable, Se
 public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollectionSource {
     /// Configures a disabled cell for one stable item ID.
     public typealias Configure = @MainActor (Entity, ItemID) throws -> Void
+    /// Updates artwork for a resolved cell size. Retained cells may already be active.
+    /// Keep input/data setup in `configure`; this hook must not activate or reparent cells.
+    public typealias Resize = @MainActor (Entity, ItemID, SIMD2<Float>) throws -> Void
     /// The scrolling parent, automatically attached to the scene.
     public var container: Entity { pool.container }
     /// Stable identifiers in the collection's reading order.
@@ -74,32 +77,57 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
     /// the application explicitly calls ``update()`` or ``reload(_:)``.
     public private(set) var lastError: (any Error)?
 
+    /// Current logical geometry without realizing or scrolling cells.
+    /// - Complexity: O(1) for uniform cells or cached geometry; O(item count)
+    ///   when explicit-size metadata needs rebuilding after data/layout changes.
+    public var layoutGeometry: EntityCollectionGeometry? {
+        guard let configuration = container.components[EntityCollectionComponent.self],
+              let scroll = container.components[ScrollContainerComponent.self] else { return nil }
+        return resolvedGeometry(configuration: configuration, viewport: scroll.size)
+    }
+
+    /// Returns a logical item's resolved dimensions without realizing it.
+    /// - Complexity: O(1) with current geometry, otherwise the cost of `layoutGeometry`.
+    public func size(for itemID: ItemID) -> SIMD2<Float>? {
+        indices[itemID].flatMap { layoutGeometry?.size(at: $0) }
+    }
+
     let collectionID = UUID()
     private let pool: EntityPool
     private weak var scene: World?
     private let configure: Configure
+    private let resize: Resize?
     private let isFocusable: @MainActor (ItemID) -> Bool
     private let prefabInput: InputTargetComponent?
     private var indices: [ItemID: Int] = [:]
     private var focusability: [Bool] = []
+    private var explicitSizes: [ItemID: SIMD2<Float>] = [:]
     private struct Cell {
         let entity: Entity
         let binding: EntityCollectionBinding<ItemID>
         let userFocusEnabled: Bool
+        let layoutSize: SIMD2<Float>
     }
     private var cells: [ItemID: Cell] = [:]
     private var cellIDs: [Entity.ID: ItemID] = [:]
     private var generation: UInt64 = 0
     private var dataRevision: UInt64 = 0
     private var navigationRevision: UInt64?
-    private var navigationArrangement: EntityLayoutComponent.Arrangement?
+    private var navigationColumns: Int?
     private var focusOrder: [Int] = []
     private var focusRows: [Int: [Int]] = [:]
     private var focusColumns: [Int: [Int]] = [:]
     private var operating = false
     private var lastSignature: Signature?
     private var blockedSignature: Signature?
-    private var lastLayout: EntityCollectionLayout?
+    private struct GeometryKey: Equatable {
+        let revision: UInt64
+        let layout: EntityCollectionLayout
+        let width: Float
+    }
+    private var geometryCache: (key: GeometryKey, value: EntityCollectionGeometry)?
+    private var lastGeometry: EntityCollectionGeometry?
+    private var lastGeometryKey: GeometryKey?
     private var lastOffset = SIMD2<Float>.zero
     private var lastViewport = SIMD2<Float>.zero
     private var focusedItemID: ItemID?
@@ -113,17 +141,18 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         let hasCompetingLayout: Bool
     }
 
-    /// Creates a bounded pool for uniform cells. `isFocusable` describes logical
+    /// Creates a bounded collection. `isFocusable` describes logical
     /// navigation before a cell exists; also set input eligibility in `configure`.
     /// The release hook can cancel application-owned tasks or subscriptions.
     public init(prefab: PrefabResource, scene: World, viewportSize: SIMD2<Float>,
                 configuration: EntityCollectionComponent = .init(), capacity: Int = 128,
                 isFocusable: @escaping @MainActor (ItemID) -> Bool = { _ in true },
-                onRelease: EntityPool.Reset? = nil, configure: @escaping Configure) throws {
-        guard configuration.layout.contentSize(itemCount: 0) != nil, configuration.overscan >= 0,
+                onRelease: EntityPool.Reset? = nil, onResize: Resize? = nil,
+                configure: @escaping Configure) throws {
+        guard configuration.layout.resolved(itemCount: 0, viewportSize: viewportSize) != nil, configuration.overscan >= 0,
               viewportSize.x.isFinite, viewportSize.y.isFinite, viewportSize.x >= 0, viewportSize.y >= 0,
               capacity > 0 else { throw EntityCollectionError.invalidConfiguration }
-        self.scene = scene; self.configure = configure; self.isFocusable = isFocusable
+        self.scene = scene; self.configure = configure; self.resize = onResize; self.isFocusable = isFocusable
         let template = prefab.instantiate()
         prefabInput = template.components[InputTargetComponent.self]
         pool = try EntityPool(prefab: prefab, scene: scene, capacity: capacity, onRelease: onRelease)
@@ -150,28 +179,37 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
     /// Duplicate IDs reject the update before mutation. Configuration errors
     /// leave the new logical dataset installed but park all cells disabled.
     /// - Complexity: O(item count + realized cells).
-    public func apply(_ itemIDs: [ItemID], preservingScrollPosition: Bool = true) throws {
+    /// `itemSizes` replaces explicit size overrides. Nil preserves surviving
+    /// overrides; an empty dictionary resets them. Unknown IDs are ignored.
+    /// Invalid sizes reject the snapshot before mutation. Adaptive grids own widths.
+    public func apply(_ itemIDs: [ItemID], itemSizes: [ItemID: SIMD2<Float>]? = nil,
+                      preservingScrollPosition: Bool = true) throws {
         try begin(); defer { operating = false }
         var next: [ItemID: Int] = [:]
         for (index, id) in itemIDs.enumerated() {
             guard next.updateValue(index, forKey: id) == nil else { throw EntityCollectionError.duplicateItemID }
         }
+        let nextSizes = (itemSizes ?? explicitSizes).filter { next[$0.key] != nil }
+        let viewport = container.components[ScrollContainerComponent.self]?.size ?? lastViewport
         guard let configuration = container.components[EntityCollectionComponent.self],
-              configuration.layout.contentSize(itemCount: itemIDs.count) != nil else { throw EntityCollectionError.invalidConfiguration }
+              let geometry = configuration.layout.resolved(itemCount: itemIDs.count, viewportSize: viewport,
+                  itemSizes: nextSizes.isEmpty ? nil : itemIDs.map { nextSizes[$0] }) else { throw EntityCollectionError.invalidConfiguration }
         let anchor = preservingScrollPosition ? currentAnchor() : nil
         let previousIDs = self.itemIDs
         self.itemIDs = itemIDs; indices = next
+        explicitSizes = nextSizes
         focusability = itemIDs.map(isFocusable)
         if let focusedItemID, next[focusedItemID].map({ !focusability[$0] }) ?? true {
             self.focusedItemID = nil; focusedInputEntity = nil
         }
         dataRevision &+= 1; blockedSignature = nil
+        geometryCache = (geometryKey(layout: configuration.layout, viewport: viewport), geometry)
         if let anchor {
             let survivor = next[anchor.id] != nil ? anchor.id
                 : previousIDs.dropFirst(anchor.index).first(where: { next[$0] != nil })
                     ?? previousIDs.prefix(anchor.index).reversed().first(where: { next[$0] != nil })
             if let survivor, let index = next[survivor],
-               let origin = configuration.layout.itemOrigin(at: index, itemCount: itemIDs.count) {
+               let origin = geometry.itemOrigin(at: index) {
                 container.components[ScrollContainerComponent.self]?.offset = origin + anchor.delta
             }
         }
@@ -248,7 +286,7 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         guard let index = indices[itemID] else { return nil }
         try adjustOffset(to: index)
         blockedSignature = nil
-        try performUpdate()
+        try performUpdate(preserveLayoutAnchor: false)
         (scene?.observer as? SpriteRenderer)?.flush()
         return entity(for: itemID)
     }
@@ -264,9 +302,10 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
             parkCells(); lastError = error; lastSignature = nil; blockedSignature = signature
             throw error
         }
-        itemIDs = []; indices = [:]; focusability = []; cells = [:]; cellIDs = [:]
+        itemIDs = []; indices = [:]; focusability = []; explicitSizes = [:]; cells = [:]; cellIDs = [:]
         dataRevision &+= 1; navigationRevision = nil; focusOrder = []; focusRows = [:]; focusColumns = [:]
         lastSignature = nil; blockedSignature = nil; lastError = nil
+        geometryCache = nil; lastGeometry = nil; lastGeometryKey = nil; navigationColumns = nil
         focusedItemID = nil; focusedInputEntity = nil
         container.components[ScrollContainerComponent.self]?.contentSize = .zero
         container.components[ScrollContainerComponent.self]?.offset = .zero
@@ -289,26 +328,49 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
     }
 
     private func currentAnchor() -> (id: ItemID, index: Int, delta: SIMD2<Float>)? {
-        guard lastSignature != nil, let layout = lastLayout,
-              let first = layout.visibleIndices(itemCount: itemIDs.count, viewportSize: lastViewport,
+        guard lastSignature != nil, let geometry = lastGeometry,
+              let first = geometry.visibleIndices(viewportSize: lastViewport,
                                                 offset: lastOffset, overscan: 0, maximumCount: capacity)?.first,
-              let origin = layout.itemOrigin(at: first, itemCount: itemIDs.count) else { return nil }
+              itemIDs.indices.contains(first), let origin = geometry.itemOrigin(at: first) else { return nil }
         return (itemIDs[first], first, lastOffset - origin)
+    }
+
+    private func geometryKey(layout: EntityCollectionLayout, viewport: SIMD2<Float>) -> GeometryKey {
+        let width: Float
+        if case .grid = layout.arrangement, layout.adaptiveColumns != nil { width = viewport.x }
+        else { width = 0 }
+        return GeometryKey(revision: dataRevision, layout: layout, width: width)
+    }
+
+    private func resolvedGeometry(configuration: EntityCollectionComponent, viewport: SIMD2<Float>) -> EntityCollectionGeometry? {
+        guard viewport.x.isFinite, viewport.y.isFinite, viewport.x >= 0, viewport.y >= 0 else { return nil }
+        let key = geometryKey(layout: configuration.layout, viewport: viewport)
+        if geometryCache?.key == key { return geometryCache?.value }
+        guard let geometry = configuration.layout.resolved(itemCount: itemIDs.count, viewportSize: viewport,
+            itemSizes: explicitSizes.isEmpty ? nil : itemIDs.map { explicitSizes[$0] }) else { return nil }
+        geometryCache = (key, geometry)
+        return geometry
+    }
+
+    private func rememberGeometry(_ geometry: EntityCollectionGeometry, key: GeometryKey, scroll: ScrollContainerComponent) {
+        lastGeometry = geometry; lastGeometryKey = key; lastOffset = scroll.offset; lastViewport = scroll.size
     }
 
     private func adjustOffset(to index: Int) throws {
         guard let configuration = container.components[EntityCollectionComponent.self], configuration.isEnabled,
               var scroll = container.components[ScrollContainerComponent.self], scroll.isEnabled,
-              let content = configuration.layout.contentSize(itemCount: itemIDs.count),
-              let origin = configuration.layout.itemOrigin(at: index, itemCount: itemIDs.count) else { throw EntityCollectionError.invalidConfiguration }
+              let geometry = resolvedGeometry(configuration: configuration, viewport: scroll.size),
+              let origin = geometry.itemOrigin(at: index), let size = geometry.size(at: index) else { throw EntityCollectionError.invalidConfiguration }
         var proposed = scroll.offset
         for axis in 0..<2 {
-            let end = origin[axis] + configuration.layout.itemSize[axis]
-            if origin[axis] < proposed[axis] { proposed[axis] = origin[axis] }
+            let end = origin[axis] + size[axis]
+            if size[axis] > scroll.size[axis] {
+                if end <= proposed[axis] || origin[axis] >= proposed[axis] + scroll.size[axis] { proposed[axis] = origin[axis] }
+            } else if origin[axis] < proposed[axis] { proposed[axis] = origin[axis] }
             else if end > proposed[axis] + scroll.size[axis] { proposed[axis] = end - scroll.size[axis] }
         }
         scroll.offset = proposed
-        scroll.offset = scroll.clampedOffset(contentSize: content)
+        scroll.offset = scroll.clampedOffset(contentSize: geometry.contentSize)
         container.components.set(scroll)
     }
 
@@ -331,19 +393,22 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
               !container.components.has(EntityLayoutComponent.self),
               var scroll = container.components[ScrollContainerComponent.self],
               scroll.size.x.isFinite, scroll.size.y.isFinite, scroll.size.x >= 0, scroll.size.y >= 0,
-              let content = configuration.layout.contentSize(itemCount: itemIDs.count) else { throw EntityCollectionError.invalidConfiguration }
-        if preserveLayoutAnchor, let oldLayout = lastLayout, oldLayout != configuration.layout, let anchor = currentAnchor(),
-           let index = indices[anchor.id], let origin = configuration.layout.itemOrigin(at: index, itemCount: itemIDs.count) {
+              let geometry = resolvedGeometry(configuration: configuration, viewport: scroll.size) else { throw EntityCollectionError.invalidConfiguration }
+        let content = geometry.contentSize
+        let key = geometryKey(layout: configuration.layout, viewport: scroll.size)
+        let reflow = (lastGeometryKey != key || lastViewport != scroll.size) && scroll.offset == lastOffset
+        if preserveLayoutAnchor, reflow, let anchor = currentAnchor(),
+           let index = indices[anchor.id], let origin = geometry.itemOrigin(at: index) {
             scroll.offset = origin + anchor.delta
         }
         scroll.contentSize = content; scroll.offset = scroll.clampedOffset(contentSize: content)
         if container.components[ScrollContainerComponent.self] != scroll { container.components.set(scroll) }
-        ensureNavigationIndex(configuration.layout)
-        guard container.isActive else { lastLayout = configuration.layout; lastOffset = scroll.offset; lastViewport = scroll.size; return }
-        guard configuration.isEnabled, scroll.isEnabled else { parkCells(); return }
-        if revealFocused, let id = focusedItemID, let index = indices[id] { try adjustOffset(to: index) }
+        ensureNavigationIndex(geometry)
+        guard container.isActive else { rememberGeometry(geometry, key: key, scroll: scroll); return }
+        guard configuration.isEnabled, scroll.isEnabled else { parkCells(); rememberGeometry(geometry, key: key, scroll: scroll); return }
+        if revealFocused || (preserveLayoutAnchor && reflow), let id = focusedItemID, let index = indices[id] { try adjustOffset(to: index) }
         scroll = container.components[ScrollContainerComponent.self] ?? scroll
-        guard let wanted = configuration.layout.visibleIndices(itemCount: itemIDs.count, viewportSize: scroll.size,
+        guard let wanted = geometry.visibleIndices(viewportSize: scroll.size,
                                                                offset: scroll.offset, overscan: configuration.overscan,
                                                                maximumCount: capacity) else { throw EntityCollectionError.insufficientCapacity }
         let expectedPolicy = presentationPolicy
@@ -364,12 +429,23 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         }
         for index in wanted {
             let id = itemIDs[index]
-            guard let position = configuration.layout.position(at: index, itemCount: itemIDs.count) else { throw EntityCollectionError.invalidConfiguration }
+            guard let position = geometry.position(at: index), let size = geometry.size(at: index) else { throw EntityCollectionError.invalidConfiguration }
             if let cell = cells[id] {
                 if cell.entity.position != position { cell.entity.position = position }
                 if var input = cell.entity.components[InputTargetComponent.self] {
                     let enabled = cell.userFocusEnabled && focusability[index]
                     if input.isFocusEnabled != enabled { input.isFocusEnabled = enabled; cell.entity.components.set(input) }
+                }
+                if cell.layoutSize != size {
+                    let activation = cell.entity.activationRevision
+                    try resize?(cell.entity, id, size)
+                    guard owns(cell.entity), cell.entity.isEnabled, cell.entity.activationRevision == activation, container.isActive,
+                          presentationPolicy == expectedPolicy,
+                          container.components[ScrollContainerComponent.self]?.offset == expectedOffset,
+                          container.components[ScrollContainerComponent.self]?.contentSize == content else { throw EntityCollectionError.changedDuringUpdate }
+                    if cell.entity.position != position { cell.entity.position = position }
+                    cells[id] = Cell(entity: cell.entity, binding: cell.binding,
+                                     userFocusEnabled: cell.userFocusEnabled, layoutSize: size)
                 }
                 continue
             }
@@ -377,8 +453,10 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
             let cell = try pool.acquire { [self] entity in
                 entity.components[InputTargetComponent.self] = prefabInput
                 try configure(entity, id)
+                let activation = entity.activationRevision
+                try resize?(entity, id, size)
                 guard owns(entity) else { throw EntityPoolError.changedHierarchy }
-                guard !entity.isEnabled else { throw EntityPoolError.activatedDuringReset }
+                guard !entity.isEnabled, entity.activationRevision == activation else { throw EntityPoolError.activatedDuringReset }
                 guard isAttached, container.isActive, presentationPolicy == policy,
                       container.components[ScrollContainerComponent.self]?.offset == expectedOffset,
                       container.components[ScrollContainerComponent.self]?.contentSize == content else { throw EntityCollectionError.changedDuringUpdate }
@@ -389,7 +467,7 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
                 }
                 generation &+= 1
                 let binding = EntityCollectionBinding(itemID: id, entityID: entity.id, generation: generation, collectionID: collectionID)
-                cells[id] = Cell(entity: entity, binding: binding, userFocusEnabled: userFocus)
+                cells[id] = Cell(entity: entity, binding: binding, userFocusEnabled: userFocus, layoutSize: size)
                 cellIDs[entity.id] = id
             }
             guard let cell else { throw EntityCollectionError.insufficientCapacity }
@@ -404,7 +482,7 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
               container.components[ScrollContainerComponent.self]?.contentSize == content else {
             throw EntityCollectionError.changedDuringUpdate
         }
-        lastLayout = configuration.layout; lastOffset = scroll.offset; lastViewport = scroll.size
+        rememberGeometry(geometry, key: key, scroll: scroll)
     }
 
     func allowsFocus(for cell: Entity) -> Bool {
@@ -416,10 +494,11 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         guard !operating else { return }
         let next = signature
         guard next != blockedSignature else { return }
+        let geometry = layoutGeometry
         let intact = cells.allSatisfy { id, cell in
             guard owns(cell.entity), cell.entity.isEnabled, let index = indices[id],
-                  let layout = next.configuration?.layout else { return false }
-            return cell.entity.position == layout.position(at: index, itemCount: itemIDs.count)
+                  let geometry else { return false }
+            return cell.entity.position == geometry.position(at: index) && cell.layoutSize == geometry.size(at: index)
         }
         guard next != lastSignature || !intact else { return }
         operating = true; defer { operating = false }
@@ -435,10 +514,9 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         return makeTarget(index)
     }
     func navigationTarget(from entity: Entity, direction: EntityFocusDirection, wraps: Bool) -> EntityCollectionNavigationTarget? {
-        guard let id = itemID(for: entity), let index = indices[id], let layout = container.components[EntityCollectionComponent.self]?.layout else { return nil }
-        guard layout.contentSize(itemCount: itemIDs.count) != nil else { return nil }
-        ensureNavigationIndex(layout)
-        let columns = columnCount(layout)
+        guard let id = itemID(for: entity), let index = indices[id], let geometry = layoutGeometry else { return nil }
+        ensureNavigationIndex(geometry)
+        let columns = max(1, geometry.columnCount)
         let row = index / columns, column = index % columns
         let lane: [Int]
         let forward: Bool
@@ -467,23 +545,16 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
         return makeTarget(wrapped)
     }
 
-    private func columnCount(_ layout: EntityCollectionLayout) -> Int {
-        switch layout.arrangement {
-        case .row: max(1, itemIDs.count)
-        case .column: 1
-        case .grid(let count): max(1, min(count, itemIDs.count))
-        }
-    }
-    private func ensureNavigationIndex(_ layout: EntityCollectionLayout) {
-        guard navigationRevision != dataRevision || navigationArrangement != layout.arrangement else { return }
+    private func ensureNavigationIndex(_ geometry: EntityCollectionGeometry) {
+        let columns = max(1, geometry.columnCount)
+        guard navigationRevision != dataRevision || navigationColumns != columns else { return }
         focusOrder = []; focusRows = [:]; focusColumns = [:]
-        let columns = columnCount(layout)
         for index in itemIDs.indices where focusability[index] {
             focusOrder.append(index)
             focusRows[index / columns, default: []].append(index)
             focusColumns[index % columns, default: []].append(index)
         }
-        navigationRevision = dataRevision; navigationArrangement = layout.arrangement
+        navigationRevision = dataRevision; navigationColumns = columns
     }
     private func lowerBound(_ value: Int, in sorted: [Int]) -> Int {
         var lower = 0, upper = sorted.count
@@ -495,7 +566,7 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
     }
     private func makeTarget(_ index: Int) -> EntityCollectionNavigationTarget? {
         let policy = presentationPolicy
-        guard targetIsCurrent(index: index, revision: dataRevision, policy: policy) else { return nil }
+        guard layoutGeometry != nil, targetIsCurrent(index: index, revision: dataRevision, policy: policy) else { return nil }
         return .init(source: self, collectionID: collectionID, revision: dataRevision, index: index, policy: policy)
     }
     func targetIsCurrent(index: Int, revision: UInt64, policy: EntityCollectionPresentationPolicy) -> Bool {
@@ -507,10 +578,10 @@ public final class EntityCollection<ItemID: Hashable & Sendable>: EntityCollecti
     func canReveal(index: Int, revision: UInt64, policy: EntityCollectionPresentationPolicy) -> Bool {
         guard targetIsCurrent(index: index, revision: revision, policy: policy), policy.revealsFocus,
               let scroll = container.components[ScrollContainerComponent.self], scroll.size.x > 0, scroll.size.y > 0,
-              let layout = policy.configuration?.layout,
-              let origin = layout.itemOrigin(at: index, itemCount: itemIDs.count) else { return false }
+              let geometry = layoutGeometry,
+              let origin = geometry.itemOrigin(at: index), let size = geometry.size(at: index) else { return false }
         for axis in 0..<2 {
-            let outside = origin[axis] + layout.itemSize[axis] <= scroll.offset[axis]
+            let outside = origin[axis] + size[axis] <= scroll.offset[axis]
                 || origin[axis] >= scroll.offset[axis] + scroll.size[axis]
             if outside && !scroll.axes.contains(axis == 0 ? .horizontal : .vertical) { return false }
         }

@@ -4,13 +4,15 @@ import SpriteUICore
 import SwiftUI
 
 enum CollectionArrangement: String, CaseIterable, Identifiable {
-    case grid = "Grid", column = "Column", row = "Row"
+    case grid = "Grid", column = "Column", row = "Row", adaptive = "Adaptive"
     var id: Self { self }
-    var layout: EntityLayoutComponent.Arrangement {
+    var layout: EntityCollectionLayout {
         switch self {
-        case .grid: .grid(columns: 3)
-        case .column: .column
-        case .row: .row
+        case .grid: .init(arrangement: .grid(columns: 3), itemSize: [80, 44], spacing: [8, 8], padding: 8)
+        case .column: .init(arrangement: .column, itemSize: [80, 44], spacing: [8, 8], padding: 8)
+        case .row: .init(arrangement: .row, itemSize: [80, 44], spacing: [8, 8], padding: 8)
+        case .adaptive: .adaptiveGrid(minimumItemWidth: 80, itemHeight: 44, maximumColumns: 6,
+            spacing: [8, 8], padding: 8)
         }
     }
 }
@@ -27,6 +29,9 @@ final class CollectionInventory {
     private(set) var selectedID: Int?
     private(set) var totalSelections = 0
     private(set) var arrangement = CollectionArrangement.grid
+    private(set) var variableSizes = false
+    private(set) var compactWidth = false
+    private(set) var columnCount = 0
     private(set) var realizedCount = 0
     private(set) var pooledCount = 0
     private(set) var configureCount = 0
@@ -38,11 +43,14 @@ final class CollectionInventory {
     @ObservationIgnored private var configuredEntities: Set<Entity.ID> = [] // At most 48 roots.
     @ObservationIgnored private var subscriptions: [EventSubscription] = []
     @ObservationIgnored private var surfaceSize = CGSize(width: 320, height: 230)
-    private let viewportSize: SIMD2<Float> = [280,
+    @ObservationIgnored private var viewportSize: SIMD2<Float> = [280,
         ProcessInfo.processInfo.arguments.contains("--compact-viewport") ? 52 : 200]
     @ObservationIgnored private var nextID = 10_001
 
     init() {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--adaptive-layout") { arrangement = .adaptive }
+        variableSizes = arguments.contains("--variable-item-sizes")
         background = Entity(name: "Viewport background", components:
             SpriteComponent(color: .indigo.opacity(0.4), size: viewportSize))
         scene.addChild(background)
@@ -56,9 +64,13 @@ final class CollectionInventory {
                 SpriteComponent(color: .cyan, size: [80, 44]), InputTargetComponent()))
             let controller = try EntityCollection<Int>(prefab: prefab, scene: content.world,
                 viewportSize: viewportSize,
-                configuration: .init(layout: .init(arrangement: .grid(columns: 3),
-                    itemSize: [80, 44], spacing: [8, 8], padding: 8), overscan: 1),
-                capacity: 48) { [weak self] cell, id in self?.configure(cell, for: id) }
+                configuration: .init(layout: arrangement.layout, overscan: 1),
+                capacity: 48, onResize: { cell, id, size in
+                    cell.components[SpriteComponent.self]?.size = size
+                    cell.components[TextComponent.self]?.maxWidth = max(1, size.x - 12)
+                    cell.components[TextComponent.self]?.numberOfLines = size.y > 44 ? 2 : 1
+                    cell.components[TextComponent.self]?.text = size.y > 44 ? "Item \(id)\nQuest details" : "Item \(id)"
+                }) { [weak self] cell, id in self?.configure(cell, for: id) }
             collection = controller
             controller.container.name = "Collection inventory"
             controller.container.components.set(FocusGroupComponent(id: "collection-inventory"))
@@ -71,8 +83,8 @@ final class CollectionInventory {
                     self?.readStatus()
                 }
             ]
-            try controller.apply(dataIDs)
-            fit(to: surfaceSize)
+            try controller.apply(dataIDs, itemSizes: sizes(for: dataIDs, variable: variableSizes))
+            try layoutViewport(to: surfaceSize)
         }
     }
 
@@ -122,11 +134,30 @@ final class CollectionInventory {
     func arrange(_ value: CollectionArrangement) {
         guard let collection, arrangement != value else { return }
         perform {
-            collection.container.components[EntityCollectionComponent.self]?.layout.arrangement = value.layout
+            collection.container.components[EntityCollectionComponent.self]?.layout = value.layout
             collection.container.components[ScrollContainerComponent.self]?.axes = value == .row ? .horizontal : .vertical
-            try collection.update() // The controller preserves the visible anchor across layouts.
             arrangement = value
+            try layoutViewport(to: surfaceSize)
         }
+    }
+
+    func toggleVariableSizes() {
+        let next = !variableSizes
+        if apply(dataIDs, variable: next) { variableSizes = next }
+    }
+
+    func toggleCompactWidth() {
+        compactWidth.toggle()
+        perform { try layoutViewport(to: surfaceSize) }
+    }
+
+    private func sizes(for ids: [Int], variable: Bool) -> [Int: SIMD2<Float>] {
+        guard variable else { return [:] }
+        return Dictionary(uniqueKeysWithValues: ids.compactMap { id in
+            if id.isMultiple(of: 5) { return (id, SIMD2<Float>(80, 88)) }
+            if id.isMultiple(of: 7) { return (id, SIMD2<Float>(80, 66)) }
+            return nil
+        })
     }
 
     func insert() {
@@ -142,11 +173,12 @@ final class CollectionInventory {
 
     func reverse() { _ = apply(Array(dataIDs.reversed())) }
 
-    @discardableResult private func apply(_ ids: [Int]) -> Bool {
+    @discardableResult private func apply(_ ids: [Int], variable: Bool? = nil) -> Bool {
         guard let collection else { return false }
         var applied = false
         perform {
-            try collection.apply(ids, preservingScrollPosition: true)
+            try collection.apply(ids, itemSizes: sizes(for: ids, variable: variable ?? variableSizes),
+                preservingScrollPosition: true)
             dataIDs = ids
             applied = true
         }
@@ -161,15 +193,27 @@ final class CollectionInventory {
     }
 
     func fit(to size: CGSize) {
+        perform { try layoutViewport(to: size) }
+    }
+
+    private func layoutViewport(to size: CGSize) throws {
         guard size.width > 16, size.height > 16 else { return }
         surfaceSize = size
-        // Keep the viewport and cells fixed in scene units, including on Watch.
+        let height: Float = ProcessInfo.processInfo.arguments.contains("--compact-viewport") ? 52 : 200
+        if arrangement == .adaptive {
+            viewportSize = [max(1, Float(size.width - 16) * (compactWidth ? 0.4 : 1)),
+                min(height, Float(size.height - 16))]
+        } else { viewportSize = [280, height] }
+        collection?.container.components[ScrollContainerComponent.self]?.size = viewportSize
+        background.components[SpriteComponent.self]?.size = viewportSize
+        // Fixed arrangements keep their original scene-unit dimensions on Watch.
         let scale = Float(min(1, min(size.width / CGFloat(viewportSize.x + 16),
                                     (size.height - 16) / CGFloat(viewportSize.y))))
         scene.transform.scale = SIMD2(repeating: scale)
         let position: SIMD2<Float> = [0, (Float(size.height) / scale - viewportSize.y) / 2 - 8]
         collection?.container.position = position
         background.position = position
+        try collection?.update()
     }
 
     private func perform(_ action: () throws -> Void) {
@@ -183,10 +227,12 @@ final class CollectionInventory {
         let realized = collection.realizedCount, pooled = collection.pooledCount
         if realizedCount != realized { realizedCount = realized }
         if pooledCount != pooled { pooledCount = pooled }
-        guard let scroll = collection.container.components[ScrollContainerComponent.self],
-              let config = collection.container.components[EntityCollectionComponent.self] else { return }
+        guard let scroll = collection.container.components[ScrollContainerComponent.self] else { return }
         if scrollOffset != scroll.offset { scrollOffset = scroll.offset }
-        let first = config.layout.visibleIndices(itemCount: dataIDs.count, viewportSize: scroll.size,
+        let geometry = collection.layoutGeometry
+        let count = geometry?.columnCount ?? 0
+        if columnCount != count { columnCount = count }
+        let first = geometry?.visibleIndices(viewportSize: scroll.size,
             offset: scroll.offset, overscan: 0, maximumCount: 48)?.first
         let id = first.map { dataIDs[$0] }
         if firstVisibleID != id { firstVisibleID = id }
@@ -267,6 +313,12 @@ struct CollectionInventoryView: View {
                 .accessibilityIdentifier("default-focus")
             Button("Select") { demo.focus.activateFocusedEntity() }
                 .accessibilityIdentifier("activate-focus")
+            Button(demo.variableSizes ? "Uniform sizes" : "Variable sizes") { demo.toggleVariableSizes() }
+                .accessibilityIdentifier("variable-sizes")
+            if demo.arrangement == .adaptive {
+                Button(demo.compactWidth ? "Full width" : "Compact width") { demo.toggleCompactWidth() }
+                    .accessibilityIdentifier("compact-width")
+            }
         }
     }
 
@@ -293,6 +345,11 @@ struct CollectionInventoryView: View {
             Text("Selected: \(demo.selectedID.map { "Item \($0) (\(demo.selections[$0, default: 0]))" } ?? "None")")
                 .accessibilityIdentifier("selected-item-status")
             Text("Selections: \(demo.totalSelections)").accessibilityIdentifier("selected-total-status")
+            Text("Columns: \(demo.columnCount)").accessibilityIdentifier("column-count-status")
+            Text("Sizes: \(demo.variableSizes ? "Variable" : "Uniform")").accessibilityIdentifier("size-mode-status")
+            if demo.arrangement == .adaptive {
+                Text("Width: \(demo.compactWidth ? "Compact" : "Full")").accessibilityIdentifier("width-status")
+            }
             Text("Error: \(demo.errorMessage)").accessibilityIdentifier("error-status")
         }
         .font(.caption)

@@ -9,6 +9,15 @@ type: permanent
 
 # Changelog
 
+## Unreleased
+
+- Add adaptive collection grids that fit columns to the viewport, plus explicit
+  per-item sizes for rows, columns, and grids without offscreen measurement.
+- Preserve scroll anchors, focused items, and retained cell bindings during
+  reflow. Resize artwork through `onResize` without reconfiguring item data.
+- Extend the collection sample and DocC guide with adaptive width, variable-height
+  cards, and native touch and Remote navigation checks.
+
 ## 0.6.0 — 2026-11-30
 
 - Add uniform-cell entity collections with stable item IDs, bounded pooled

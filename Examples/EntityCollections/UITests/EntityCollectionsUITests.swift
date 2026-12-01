@@ -7,6 +7,9 @@ final class EntityCollectionsUITests: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        if name.contains("testAdaptive") {
+            app.launchArguments += ["--adaptive-layout", "--variable-item-sizes"]
+        }
         #if os(tvOS)
         if name.contains("testRemoteCompactViewportClipsPreviousRowDuringReveal") {
             app.launchArguments = ["--compact-viewport"]
@@ -24,6 +27,26 @@ final class EntityCollectionsUITests: XCTestCase {
     }
 
     #if !os(tvOS)
+    func testAdaptiveWidthAndSizeChangesPreserveSelectionAndPoolBounds() {
+        expect("size-mode-status", "Sizes: Variable")
+        let columns = metric("column-count-status", prefix: "Columns: ")
+        XCTAssertGreaterThan(columns, 1)
+        tapItem(1)
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        tapControl("compact-width")
+        expect("width-status", "Width: Compact")
+        XCTAssertLessThan(metric("column-count-status", prefix: "Columns: "), columns)
+        expect("focused-status", "Focused: Item 1")
+        expect("selected-item-status", "Selected: Item 1 (1)")
+        expectBoundedPool()
+        tapItem(1)
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 2)
+        tapControl("variable-sizes")
+        expect("size-mode-status", "Sizes: Uniform")
+        expect("selected-item-status", "Selected: Item 1 (2)")
+        expectBoundedPool()
+    }
+
     func testNativeTapSelectsTheBoundItemOnce() {
         tapItem(1)
         expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
@@ -133,6 +156,25 @@ final class EntityCollectionsUITests: XCTestCase {
         item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
     #else
+    func testAdaptiveRemoteNavigationUsesResolvedColumnsAndVariableRows() {
+        expect("size-mode-status", "Sizes: Variable")
+        let columns = metric("column-count-status", prefix: "Columns: ")
+        XCTAssertGreaterThan(columns, 1)
+        for row in 1...6 {
+            XCUIRemote.shared.press(.down)
+            expect("focused-status", "Focused: Item \(1 + row * columns)")
+            expectBoundedPool()
+        }
+        XCUIRemote.shared.press(.select)
+        expect("selected-item-status", "Selected: Item \(1 + 6 * columns) (1)")
+        expectMetric("selected-total-status", prefix: "Selections: ", equals: 1)
+        for row in (0..<6).reversed() {
+            XCUIRemote.shared.press(.up)
+            expect("focused-status", "Focused: Item \(1 + row * columns)")
+        }
+        expectBoundedPool()
+    }
+
     func testNativeAccessibilityTreeExcludesSpriteKitImplementationNodes() {
         XCTAssertTrue(app.buttons["Collection item 1"].waitForExistence(timeout: 5))
         let hierarchy = app.debugDescription
@@ -228,9 +270,11 @@ final class EntityCollectionsUITests: XCTestCase {
             XCUIRemote.shared.press(.up)
             _ = waitForLabel("focused-status") { $0.hasPrefix("Focused: Item ") }
         }
-        while let current = index(), current > 3 {
+        let columns = metric("column-count-status", prefix: "Columns: ")
+        XCTAssertGreaterThan(columns, 0)
+        while let current = index(), current > columns {
             XCUIRemote.shared.press(.up)
-            expect("focused-status", "Focused: Item \(current - 3)")
+            expect("focused-status", "Focused: Item \(current - columns)")
         }
         while let current = index(), current > 1 {
             XCUIRemote.shared.press(.left)

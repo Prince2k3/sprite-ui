@@ -1,10 +1,23 @@
-/// Pure geometry and navigation for a collection of uniformly sized cells.
+/// Collection layout configuration, with a fast path for uniformly sized cells.
 ///
 /// Cells follow top-first, row-major reading order. Positions use centered,
 /// y-up content coordinates; origins and viewport offsets use top-left, y-down
-/// coordinates. No item measurements or storage proportional to the dataset
-/// are needed. Invalid configuration is preserved as data and rejected by queries.
+/// coordinates. Fixed-cell helpers require no storage proportional to the dataset.
+/// Use ``resolved(itemCount:viewportSize:itemSizes:)`` for adaptive columns or
+/// explicit sizes. Invalid configuration is preserved and rejected by queries.
 public struct EntityCollectionLayout: Hashable, Codable, Sendable {
+    /// Viewport-dependent grid columns that divide the usable width equally.
+    public struct AdaptiveColumns: Hashable, Codable, Sendable {
+        /// Preferred minimum width. A single column may shrink in a narrow viewport.
+        public var minimumWidth: Float
+        /// An optional upper bound on the number of columns.
+        public var maximumCount: Int?
+
+        /// Creates adaptive column sizing; resolution rejects invalid values.
+        public init(minimumWidth: Float, maximumCount: Int? = nil) {
+            self.minimumWidth = minimumWidth; self.maximumCount = maximumCount
+        }
+    }
     /// The spatial arrangement, with grid columns clamped to the item count.
     public var arrangement: EntityLayoutComponent.Arrangement
     /// Fixed cell dimensions. Both components must be finite and strictly positive.
@@ -13,15 +26,38 @@ public struct EntityCollectionLayout: Hashable, Codable, Sendable {
     public var spacing: SIMD2<Float>
     /// Equal finite, nonnegative inset on every side of nonempty content.
     public var padding: Float
+    /// Optional adaptive sizing for a grid. Rows and columns retain their fixed behavior.
+    /// Resolve adaptive layouts with ``resolved(itemCount:viewportSize:itemSizes:)``.
+    public var adaptiveColumns: AdaptiveColumns?
 
     /// Creates fixed-cell geometry. Queries validate configuration before use.
     public init(arrangement: EntityLayoutComponent.Arrangement = .column,
                 itemSize: SIMD2<Float> = [80, 44], spacing: SIMD2<Float> = [8, 8],
-                padding: Float = 0) {
+                padding: Float = 0, adaptiveColumns: AdaptiveColumns? = nil) {
         self.arrangement = arrangement
         self.itemSize = itemSize
         self.spacing = spacing
         self.padding = padding
+        self.adaptiveColumns = adaptiveColumns
+    }
+
+    /// Creates a grid whose columns fill the usable viewport width.
+    /// Explicit item sizes supply heights; this grid owns each item's width.
+    public static func adaptiveGrid(minimumItemWidth: Float, itemHeight: Float = 44,
+                                    maximumColumns: Int? = nil, spacing: SIMD2<Float> = [8, 8],
+                                    padding: Float = 0) -> Self {
+        Self(arrangement: .grid(columns: 1), itemSize: [minimumItemWidth, itemHeight],
+             spacing: spacing, padding: padding,
+             adaptiveColumns: .init(minimumWidth: minimumItemWidth, maximumCount: maximumColumns))
+    }
+
+    /// Resolves viewport-dependent columns and optional per-item size overrides.
+    /// Nil entries use ``itemSize``. Non-nil arrays must match the item count.
+    /// Invalid, overflowing, or unrepresentable geometry returns nil.
+    /// - Complexity: O(1) for uniform cells; O(item count) for explicit sizes.
+    public func resolved(itemCount: Int, viewportSize: SIMD2<Float>,
+                         itemSizes: [SIMD2<Float>?]? = nil) -> EntityCollectionGeometry? {
+        EntityCollectionGeometry(layout: self, itemCount: itemCount, viewportSize: viewportSize, itemSizes: itemSizes)
     }
 
     /// Returns padded bounds, or nil for invalid configuration, negative counts,
@@ -158,6 +194,7 @@ public struct EntityCollectionLayout: Hashable, Codable, Sendable {
     }
 
     private func geometry(itemCount: Int) -> Geometry? {
+        if case .grid = arrangement, adaptiveColumns != nil { return nil }
         guard itemCount >= 0, validNonnegative(itemSize), itemSize.x > 0, itemSize.y > 0,
               validNonnegative(spacing), padding.isFinite, padding >= 0 else { return nil }
         let columns: Int
