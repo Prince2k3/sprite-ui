@@ -2,14 +2,25 @@
 title: SpriteUI Changelog
 tags: [spriteui, releases]
 created: 2026-11-25
-updated: 2026-11-30
+updated: 2026-12-05
 status: active
 type: permanent
 ---
 
 # Changelog
 
-## Unreleased
+## 0.6.1 — 2026-12-05
+
+- Present live turn-based matchmaking through Apple's native match browser from
+  the app's existing window, without an intermediate SpriteUI sheet. Preserve
+  the local match list only for explicit preview services.
+- Add `presentTurnBasedMatchmaking(_:)` for player counts and matchmaking groups,
+  preserving the request through sign-in and validating turn-based player limits.
+- Load native match selections with account and presentation checks, handle
+  selections while the app is already active, and prevent queued inbox refreshes
+  from racing the selected game. Retire stale, duplicate, and cancelled callbacks.
+- Expose `supportsNativeTurnBasedMatchmaker`. watchOS keeps turn-based data APIs
+  while reporting unsupported native matchmaking presentation as unavailable.
 
 - Add adaptive collection grids that fit columns to the viewport, plus explicit
   per-item sizes for rows, columns, and grids without offscreen measurement.
