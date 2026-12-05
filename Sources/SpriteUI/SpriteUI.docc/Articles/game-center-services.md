@@ -71,6 +71,7 @@ New in 0.5.2, `GameCenterCapabilities.current` and `services.capabilities` descr
 | `supportsAchievementProgress` | Yes | Yes | Yes |
 | `supportsLeaderboards` | Yes | Yes | Yes |
 | `supportsTurnBasedData` | Yes | Yes | Yes |
+| `supportsNativeTurnBasedMatchmaker` | No | Yes | Yes |
 | `supportsRealTimeMatches` | No | Yes | Yes |
 | `supportsNativeDashboard` | No | Yes | Yes |
 | `supportsActivities` | No | 26+ | 26+ |
@@ -82,8 +83,11 @@ watchOS supports achievement and leaderboard data APIs, but Apple provides no
 Live `.achievements`, `.leaderboards`,
 and `.leaderboard(identifier)` presentation requests report
 `lastError == .unavailable` without opening a replacement screen. Apps can use the
-data APIs in their own UI. Sign-in and turn-based matchmaking screens scroll to
-fit a watch. The real-time button is disabled because the SDK excludes `GKMatch`.
+data APIs in their own UI. Apple also provides no native turn-based matchmaker
+on watchOS: live `.turnBased` requests report `.unavailable`, while the
+`turnBased` data service can still find, load, and submit turns from an app's own
+interface. Explicit local previews retain their scrollable match list. The
+real-time button is disabled because the SDK excludes `GKMatch`.
 
 Live tvOS keeps its native authentication, achievement/leaderboard dashboard, and real-time matchmaking path. Native activity/challenge dashboard actions are unavailable on tvOS, visionOS, and watchOS even where their metadata APIs are supported. The built-in social views disable those native presentation actions in live mode.
 
@@ -92,7 +96,8 @@ SpriteUI does not substitute a custom dashboard based on Simulator detection.
 Native dashboard requests trigger GameKit from the app's existing window, using
 an invisible anchor with no intermediate SwiftUI sheet. If sign-in is needed,
 the dashboard waits for the sign-in sheet to finish dismissing first. Setup,
-preview, and other SpriteUI service screens keep their own sheets.
+preview, and other SpriteUI service screens keep their own sheets. Live
+turn-based matchmaking also presents directly from the existing window.
 Authentication, entitlements, configured Game Center resources, and the runtime's
 GameKit services still need to work. If a native trigger completes without ever
 presenting the dashboard, the request reports `lastError == .unavailable`.
@@ -124,6 +129,42 @@ func makeProgressPreview() async throws -> GameCenterServices {
 `leaderboards.loadCatalog()` discovers configured classic and recurring leaderboards through GameKit's native catalog, without requiring identifiers from the app. It returns `[GameCenterLeaderboardDefinition]`; each value contains `identifier`, optional localized `title`, optional `groupIdentifier`, and `isRecurring`. `leaderboards.catalog` holds the last successfully loaded catalog. Preview discovery lists only identifiers submitted to that service instance and never calls Apple. An empty preview therefore has an empty catalog.
 
 Catalog loading shares the leaderboard service's existing single-operation, identity, and cancellation boundary. Account changes or shutdown retire pending results and clear cached catalog metadata; a late callback cannot replace a newer result. Serialize catalog, entry, and submission operations on a given instance. Native leaderboard configuration, ordering, and localization follow [Apple's leaderboard APIs](https://developer.apple.com/documentation/gamekit/encourage-progress-and-competition-with-leaderboards).
+
+## Let players choose a turn-based match
+
+With a live service, `services.present(.turnBased)` opens Apple's native
+[turn-based matchmaker](https://developer.apple.com/documentation/gamekit/gkturnbasedmatchmakerviewcontroller).
+Players can invite friends, find opponents, or reopen an existing game. SpriteUI
+presents that controller from the window hosting `.gameCenter(services)`, without
+an intermediate SwiftUI sheet or a custom live match list. On macOS, it uses
+GameKit's dialog controller attached to that window.
+
+To choose player counts or a matchmaking group, call the throwing helper from
+your menu action and display any error:
+
+```swift
+import SpriteUIGameCenter
+
+@MainActor
+func openTurnBasedGames(using services: GameCenterServices) throws {
+    try services.presentTurnBasedMatchmaking(
+        GameCenterMatchRequest(minPlayers: 2, maxPlayers: 2, playerGroup: 1)
+    )
+}
+```
+
+Sign-in happens first when needed, keeping the requested player counts and group.
+When GameKit activates a match, SpriteUI loads its current data into
+`services.turnBased.selectedMatch`, then dismisses the native matchmaker. Observe
+that value to open your game's turn interface. Cancelling the browser leaves
+your current game alone; presentation and loading failures reach `lastError`.
+Installing the host by itself never opens the browser or starts matchmaking.
+
+Simulators use the same native interface as their device platform. A signed-in
+account and configured multiplayer compatibility are still required. Native
+matchmaking UI is available on iOS, iPadOS, Mac Catalyst, macOS, tvOS, and visionOS;
+watchOS retains the turn-based data APIs. `.preview()` deliberately uses the local
+match list instead, without contacting Game Center.
 
 ## Pass a small game state to the next player
 

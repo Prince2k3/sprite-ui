@@ -207,6 +207,15 @@ public final class GameCenterTurnBasedMatches {
     @ObservationIgnored private var epoch = UUID()
     @ObservationIgnored private var pendingEvents: [String: Bool] = [:]
     @ObservationIgnored private var pendingEventOrder: [String] = []
+    private struct NativeSelection {
+        let id: UUID
+        let operation: GameCenterServiceContext.Operation
+        let isCurrent: @MainActor () -> Bool
+        let select: @MainActor (String) -> Void
+    }
+    @ObservationIgnored private var nativeSelection: NativeSelection?
+    var isPreview: Bool { context.isPreview }
+
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     public convenience init(mode: GameCenterServicesMode = .live, previewStore: InMemoryTurnBasedStore? = nil) {
@@ -260,6 +269,48 @@ public final class GameCenterTurnBasedMatches {
             try check()
             self.publish(snapshot, selectsMatch: selectsMatch)
             return snapshot
+        }
+    }
+
+    // A native matchmaker selection is scoped to its presentation and account.
+    // Read fresh match data through the same validation boundary as data APIs.
+    func beginNativeSelection(isCurrent: @escaping @MainActor () -> Bool,
+                              select: @escaping @MainActor (String) -> Void) throws -> UUID {
+        guard nativeSelection == nil, !isLoading else { throw GameCenterServiceError.operationInProgress }
+        let operation = try beginOperation()
+        activateListener(operation)
+        let id = UUID()
+        nativeSelection = NativeSelection(id: id, operation: operation, isCurrent: isCurrent, select: select)
+        // Older inbox notifications may refresh later, but must not replace the
+        // selection the player is about to make in the native browser.
+        pendingEvents = pendingEvents.mapValues { _ in false }
+        return id
+    }
+
+    func endNativeSelection(_ id: UUID) {
+        if nativeSelection?.id == id {
+            nativeSelection = nil
+            scheduleRefresh()
+        }
+    }
+
+    func loadNativeSelection(id: String, lease: UUID) async throws {
+        guard let selection = nativeSelection, selection.id == lease, selection.isCurrent() else {
+            throw GameCenterServiceError.cancelled
+        }
+        try validateGameCenterIdentifier(id)
+        try await perform { operation, check in
+            let current: GameCenterTurnBasedDriver.Check = {
+                try check()
+                try self.context.validate(selection.operation)
+                guard self.nativeSelection?.id == lease, selection.isCurrent() else {
+                    throw GameCenterServiceError.cancelled
+                }
+            }
+            try current()
+            let snapshot = try await self.read(id: id, operation: operation, check: current).snapshot
+            try current()
+            self.publish(snapshot)
         }
     }
 
@@ -426,6 +477,13 @@ public final class GameCenterTurnBasedMatches {
         driver.start(lease) { [weak self] id, didBecomeActive in
             guard let self, self.epoch == token, self.listenerLease == lease,
                   (try? self.context.validate(operation)) != nil else { return }
+            // A selection made inside the native browser can arrive with
+            // didBecomeActive == false; that flag describes app activation.
+            if let selection = self.nativeSelection, selection.isCurrent(),
+               (try? self.context.validate(selection.operation)) != nil {
+                selection.select(id)
+                return
+            }
             if self.pendingEvents[id] == nil {
                 guard self.pendingEventOrder.count < 128 else { self.lastError = .capacityExceeded; return }
                 self.pendingEventOrder.append(id)
@@ -441,13 +499,13 @@ public final class GameCenterTurnBasedMatches {
     }
 
     private func scheduleRefresh() {
-        guard !isLoading, refreshTask == nil, !pendingEvents.isEmpty else { return }
+        guard nativeSelection == nil, !isLoading, refreshTask == nil, !pendingEvents.isEmpty else { return }
         let token = epoch
         refreshTask = Task { [weak self] in
             // Coalesce callbacks before reading; never publish callback objects.
             await Task.yield()
             guard let self, self.epoch == token, !Task.isCancelled else { return }
-            while !self.pendingEventOrder.isEmpty, !self.isLoading, self.epoch == token {
+            while self.nativeSelection == nil, !self.pendingEventOrder.isEmpty, !self.isLoading, self.epoch == token {
                 let id = self.pendingEventOrder.removeFirst()
                 let selectsMatch = self.pendingEvents.removeValue(forKey: id) ?? false
                 do {
@@ -468,6 +526,7 @@ public final class GameCenterTurnBasedMatches {
 
     func reset() {
         epoch = UUID()
+        nativeSelection = nil
         refreshTask?.cancel(); refreshTask = nil
         retireListener()
         matches = []; selectedMatch = nil; lastError = nil
@@ -513,9 +572,7 @@ struct GameCenterTurnBasedDriver {
             }
             return try await loadedNativeMatch(match.value, check: check)
         }, find: { request, check in
-            let native = GKMatchRequest()
-            native.minPlayers = request.minPlayers; native.maxPlayers = request.maxPlayers
-            native.defaultNumberOfPlayers = request.maxPlayers; native.playerGroup = request.playerGroup
+            let native = try request.nativeTurnBasedRequest()
             let match: GameCenterCallback<GKTurnBasedMatch> = try await turnBasedCallback(check: check) { done in
                 GKTurnBasedMatch.find(for: native) { match, error in
                     if let error { done(.failure(gameCenterServiceFailure(error))) }
@@ -651,5 +708,17 @@ private final class TurnBasedListener: NSObject, GKLocalPlayerListener, Sendable
     func player(_ player: GKPlayer, matchEnded match: GKTurnBasedMatch) {
         let id = match.matchID, receive = receive
         Task { @MainActor in receive(id, false) }
+    }
+}
+
+extension GameCenterMatchRequest {
+    func nativeTurnBasedRequest() throws -> GKMatchRequest {
+        try validate(maximumPlayers: GKMatchRequest.maxPlayersAllowedForMatch(of: .turnBased))
+        let request = GKMatchRequest()
+        request.minPlayers = minPlayers
+        request.maxPlayers = maxPlayers
+        request.defaultNumberOfPlayers = maxPlayers
+        request.playerGroup = playerGroup
+        return request
     }
 }

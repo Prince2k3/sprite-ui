@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// A small, explicit programmatic matchmaking flow. Present it in a sheet;
-/// observe service.selectedMatch to open your game's own turn interface.
-/// Merely showing this view never authenticates or initiates matchmaking.
+/// Apple's turn-based match browser for a signed-in live service; an explicit
+/// local match list for preview services. Prefer `services.present(.turnBased)`
+/// with `.gameCenter(services)` to present directly from your app's window.
+/// Observe `service.selectedMatch` to open your game's own turn interface.
+/// Presenting this view opens matchmaking UI but never authenticates.
 @MainActor
 public struct GameCenterTurnBasedMatchmakingView: View {
     private let service: GameCenterTurnBasedMatches
@@ -16,8 +18,21 @@ public struct GameCenterTurnBasedMatchmakingView: View {
     }
 
     public var body: some View {
-        ScrollView { matchmakingContent }
-            .onDisappear { operation?.cancel() }
+        Group {
+            if service.isPreview {
+                ScrollView { matchmakingContent }
+            } else {
+                GameCenterTurnBasedPresentation(service: service, request: request, isCurrent: { true }) { failure in
+                    if let failure { error = failure.localizedDescription }
+                    else { dismiss() }
+                }
+                if let error {
+                    Text(error).foregroundStyle(.secondary)
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        .onDisappear { operation?.cancel() }
     }
 
     private var matchmakingContent: some View {

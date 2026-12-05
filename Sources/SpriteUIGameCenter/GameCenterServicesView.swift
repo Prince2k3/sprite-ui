@@ -24,7 +24,8 @@ extension EnvironmentValues {
 extension View {
     /// Installs the shared environment and one presentation host. Apply once to
     /// a stable parent view; present destinations through the services object.
-    /// Native dashboards use the existing window without an intermediate sheet.
+    /// Native dashboards and turn-based matchmaking use the existing window
+    /// without an intermediate sheet.
     /// No authentication or matchmaking starts just because a view appears.
     public func gameCenter(_ services: GameCenterServices) -> some View {
         modifier(GameCenterServicesModifier(services: services))
@@ -54,6 +55,21 @@ private struct GameCenterServicesModifier: ViewModifier {
                     .frame(width: 0, height: 0)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                }
+            }
+            .background {
+                if sheetCycle == nil, services.presentsNativeTurnBasedMatchmaker {
+                    let revision = services.presentationRevision
+                    GameCenterTurnBasedPresentation(service: services.turnBased, request: services.turnBasedMatchRequest,
+                        isCurrent: {
+                            services.presentationRevision == revision && services.presentsNativeTurnBasedMatchmaker
+                        }, finished: { error in
+                            services.finishPresentation(revision: revision, error: error)
+                        })
+                        .id(revision)
+                        .frame(width: 0, height: 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             .sheet(isPresented: Binding(get: { sheets.cycle?.isPresented == true }, set: { presented in
@@ -99,6 +115,7 @@ public struct GameCenterServicesView: View {
                 }
                 .disabled(!services.capabilities.supportsRealTimeMatches)
                 Button("Turn-based games") { services.present(.turnBased) }
+                    .disabled(!services.isPreview && !services.capabilities.supportsNativeTurnBasedMatchmaker)
                 Button("Achievements") { services.present(.achievements) }
                     .disabled(!services.isPreview && !services.capabilities.supportsNativeDashboard)
                 Button("Leaderboards") { services.present(.leaderboards) }
@@ -141,7 +158,7 @@ private struct GameCenterServicesSheet: View {
                     message(title: "Local preview", text: "Real-time Game Center matchmaking needs two signed-in accounts. Use InMemoryNetwork to preview entity replication without an account.")
                 } else { GameCenterMatchmakingView(multiplayer: services.multiplayer, request: services.matchRequest) }
             case .turnBased:
-                GameCenterTurnBasedMatchmakingView(service: services.turnBased, request: .init())
+                GameCenterTurnBasedMatchmakingView(service: services.turnBased, request: services.turnBasedMatchRequest)
             case .activities:
                 GameCenterActivitiesView(services: services)
             case .challenges:

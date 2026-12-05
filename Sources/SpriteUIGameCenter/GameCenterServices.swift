@@ -7,6 +7,7 @@ import Observation
 public enum GameCenterDestination: Equatable, Sendable {
     case signIn
     case matchmaking
+    /// Apple’s native turn-based match browser; a local list in preview mode.
     case turnBased
     case achievements
     case leaderboards
@@ -44,6 +45,8 @@ public final class GameCenterServices {
     private var attachedSession: NetworkSession?
     public private(set) var lastError: GameCenterServiceError?
     public private(set) var matchRequest = GameCenterMatchRequest()
+    /// Player counts and group used by the next turn-based browser.
+    public private(set) var turnBasedMatchRequest = GameCenterMatchRequest()
     public var isPreview: Bool { context.isPreview }
     /// Platform and runtime support, independent of preview mode or account state.
     public var capabilities: GameCenterCapabilities { .current }
@@ -71,6 +74,10 @@ public final class GameCenterServices {
     var nativeDashboardDestination: GameCenterDestination? {
         guard !isPreview, let destination, capabilities.route(for: destination) == .nativeDashboard else { return nil }
         return destination
+    }
+
+    var presentsNativeTurnBasedMatchmaker: Bool {
+        !isPreview && destination == .turnBased && capabilities.supportsNativeTurnBasedMatchmaker
     }
 
     public init(mode: GameCenterServicesMode = .live) {
@@ -142,6 +149,21 @@ public final class GameCenterServices {
         guard !party.isActive, networkSession == nil, multiplayer.transport == nil else { throw GameCenterServiceError.operationInProgress }
         matchRequest = request
         present(.matchmaking)
+    }
+
+    /// Opens Apple's turn-based match browser directly from the installed
+    /// `.gameCenter(services)` host. Requests survive an initial sign-in.
+    /// Observe `turnBased.selectedMatch` to open the selected game.
+    public func presentTurnBasedMatchmaking(_ request: GameCenterMatchRequest = .init()) throws {
+        guard isPreview || capabilities.supportsNativeTurnBasedMatchmaker else {
+            throw GameCenterServiceError.unavailable
+        }
+        _ = try request.nativeTurnBasedRequest()
+        guard destination != .turnBased, pendingDestination != .turnBased else {
+            throw GameCenterServiceError.operationInProgress
+        }
+        turnBasedMatchRequest = request
+        present(.turnBased)
     }
 
     /// Starts the user-driven sign-in/matchmaking flow and automatically creates

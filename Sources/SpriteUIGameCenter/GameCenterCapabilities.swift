@@ -7,6 +7,8 @@ public struct GameCenterCapabilities: Equatable, Sendable {
     public let supportsAchievementProgress: Bool
     public let supportsLeaderboards: Bool
     public let supportsTurnBasedData: Bool
+    /// Apple’s turn-based match browser and invitation interface.
+    public let supportsNativeTurnBasedMatchmaker: Bool
     public let supportsRealTimeMatches: Bool
     /// Platform API availability, not proof that GameKit's service is reachable.
     public let supportsNativeDashboard: Bool
@@ -38,6 +40,7 @@ public struct GameCenterCapabilities: Equatable, Sendable {
         supportsAchievementProgress = true
         supportsLeaderboards = true
         supportsTurnBasedData = true
+        supportsNativeTurnBasedMatchmaker = platform != .watchOS
         supportsRealTimeMatches = platform != .watchOS
         supportsNativeDashboard = platform != .watchOS
         supportsActivities = platform != .watchOS && majorVersion >= 26
@@ -46,12 +49,13 @@ public struct GameCenterCapabilities: Equatable, Sendable {
     }
 
     enum PresentationRoute: Equatable {
-        case standard, data, nativeDashboard, unavailable
+        case standard, data, nativeDashboard, nativeTurnBasedMatchmaker, unavailable
         var usesSheet: Bool { self == .standard || self == .data }
     }
 
     func route(for destination: GameCenterDestination, isPreview: Bool = false) -> PresentationRoute {
         switch destination {
+        case .turnBased: isPreview ? .standard : (supportsNativeTurnBasedMatchmaker ? .nativeTurnBasedMatchmaker : .unavailable)
         case .matchmaking: supportsRealTimeMatches ? .standard : .unavailable
         case .achievements, .leaderboards, .leaderboard: isPreview ? .data : (supportsNativeDashboard ? .nativeDashboard : .unavailable)
         case .activities: supportsActivities ? .standard : .unavailable

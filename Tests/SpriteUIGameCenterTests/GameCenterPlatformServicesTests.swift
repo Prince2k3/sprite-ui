@@ -8,6 +8,7 @@ import Testing
 
     @Test func nativeDashboardNeverRequestsAnIntermediateSheet() {
         #expect(!GameCenterCapabilities.PresentationRoute.nativeDashboard.usesSheet)
+        #expect(!GameCenterCapabilities.PresentationRoute.nativeTurnBasedMatchmaker.usesSheet)
         #expect(!GameCenterCapabilities.PresentationRoute.unavailable.usesSheet)
         #expect(GameCenterCapabilities.PresentationRoute.standard.usesSheet)
         #expect(GameCenterCapabilities.PresentationRoute.data.usesSheet)
@@ -16,7 +17,7 @@ import Testing
     @Test func previewAndSetupScreensRetainTheirOwnSheets() {
         let services = GameCenterServices.preview()
         #expect(!services.presentsServiceSheet)
-        for destination in [GameCenterDestination.setup, .achievements, .leaderboards, .leaderboard("scores"),
+        for destination in [GameCenterDestination.setup, .turnBased, .achievements, .leaderboards, .leaderboard("scores"),
                             .activityDefinition("activity"), .challengeOverview, .challengeDefinition("challenge"), .matchmaking] {
             services.present(destination)
             #expect(services.presentsServiceSheet)
@@ -46,6 +47,9 @@ import Testing
                 let caps = GameCenterCapabilities(platform: platform, majorVersion: version)
                 #expect(caps.supportsAuthentication && caps.supportsAchievementProgress)
                 #expect(caps.supportsLeaderboards && caps.supportsTurnBasedData)
+                #expect(caps.supportsNativeTurnBasedMatchmaker == (platform != .watchOS))
+                #expect(caps.route(for: .turnBased) == (platform == .watchOS ? .unavailable : .nativeTurnBasedMatchmaker))
+                #expect(caps.route(for: .turnBased, isPreview: true) == .standard)
                 #expect(caps.supportsRealTimeMatches == (platform != .watchOS))
                 #expect(caps.supportsNativeDashboard == (platform != .watchOS))
                 #expect(caps.supportsActivities == (platform != .watchOS && version >= 26))
@@ -68,7 +72,7 @@ import Testing
         }
         #expect(watch.route(for: .matchmaking) == .unavailable)
         #expect(watch.route(for: .signIn) == .standard)
-        #expect(watch.route(for: .turnBased) == .standard)
+        #expect(watch.route(for: .turnBased) == .unavailable)
         #expect(watch.route(for: .activities) == .unavailable)
         #expect(watch.route(for: .challenges) == .standard)
         #expect(watch.route(for: .challengeOverview) == .unavailable)
