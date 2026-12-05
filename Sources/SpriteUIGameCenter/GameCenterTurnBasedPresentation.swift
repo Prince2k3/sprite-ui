@@ -83,9 +83,12 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
     #if os(macOS)
     private let dialog = GKDialogController()
     private var presented = false
+    #else
+    private let presentation = GameCenterUIKitPresentation()
     #endif
 
     func present(in window: TurnBasedWindow, request: GameCenterMatchRequest,
+                 isCurrent: @escaping @MainActor () -> Bool,
                  closed: @escaping @MainActor (GameCenterServiceError?) -> Void) throws {
         guard GKLocalPlayer.local.isAuthenticated else { throw GameCenterServiceError.notAuthenticated }
         let controller = GKTurnBasedMatchmakerViewController(matchRequest: try request.nativeTurnBasedRequest())
@@ -98,19 +101,21 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
         presented = dialog.present(controller)
         guard presented else { throw GameCenterServiceError.unavailable }
         #else
-        guard var presenter = window.rootViewController else { throw GameCenterServiceError.unavailable }
-        while let next = presenter.presentedViewController { presenter = next }
-        guard presenter.viewIfLoaded?.window === window,
-              !presenter.isBeingDismissed, !presenter.isBeingPresented,
-              !(presenter is UIAlertController) else { throw GameCenterServiceError.unavailable }
-        presenter.present(controller, animated: true)
-        guard controller.presentingViewController != nil else { throw GameCenterServiceError.unavailable }
-        controller.presentationController?.delegate = self
+        presentation.start(controller, in: window, isCurrent: { [weak self, weak controller] in
+            guard let controller else { return false }
+            return self?.controller === controller && isCurrent()
+        }, presented: { [weak self, weak controller] in
+            guard let self, let controller, self.controller === controller else { return }
+            controller.presentationController?.delegate = self
+        }, failed: { [weak self] in self?.closed?(.unavailable) })
         #endif
     }
 
     func dismiss(completion: @escaping @MainActor () -> Void) {
         closed = nil
+        #if !os(macOS)
+        presentation.cancel()
+        #endif
         guard let controller else { completion(); return }
         self.controller = nil
         controller.turnBasedMatchmakerDelegate = nil
@@ -119,7 +124,12 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
         completion()
         #else
         controller.presentationController?.delegate = nil
-        if controller.presentingViewController != nil {
+        if controller.isBeingPresented, let transition = controller.transitionCoordinator {
+            let registered = transition.animate(alongsideTransition: nil) { _ in
+                controller.dismiss(animated: true, completion: completion)
+            }
+            if !registered { controller.dismiss(animated: true, completion: completion) }
+        } else if controller.presentingViewController != nil {
             controller.dismiss(animated: true, completion: completion)
         } else { completion() }
         #endif
@@ -153,7 +163,7 @@ private func turnBasedWindowHost(service: GameCenterTurnBasedMatches, request: G
                                  finished: @escaping @MainActor (GameCenterServiceError?) -> Void) -> GameCenterDashboardWindowHost<TurnBasedWindow> {
     let native = NativeTurnBasedMatchmaker()
     let session = GameCenterTurnBasedPresentationSession<TurnBasedWindow>(service: service, request: request,
-        driver: .init(present: { try native.present(in: $0, request: $1, closed: $2) },
+        driver: .init(present: { try native.present(in: $0, request: $1, isCurrent: isCurrent, closed: $2) },
                       dismiss: { native.dismiss(completion: $0) }), isCurrent: isCurrent, finished: finished)
     return GameCenterDashboardWindowHost(isCurrent: isCurrent, begin: { session.begin(in: $0) }, end: { session.cancel() })
 }

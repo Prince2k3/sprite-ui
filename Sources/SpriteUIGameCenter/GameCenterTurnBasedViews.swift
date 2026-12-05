@@ -26,12 +26,16 @@ public struct GameCenterTurnBasedMatchmakingView: View {
                     if let failure { error = failure.localizedDescription }
                     else { dismiss() }
                 }
-                if let error {
-                    Text(error).foregroundStyle(.secondary)
-                    Button("Close") { dismiss() }
-                }
             }
         }
+        .alert("Game Center", isPresented: Binding(get: { error != nil }, set: { presented in
+            if !presented { error = nil; if !service.isPreview { dismiss() } }
+        })) {
+            Button("OK", role: .cancel) {
+                error = nil
+                if !service.isPreview { dismiss() }
+            }
+        } message: { Text(error ?? "") }
         .onDisappear { operation?.cancel() }
     }
 
@@ -67,7 +71,6 @@ public struct GameCenterTurnBasedMatchmakingView: View {
                 }
                 .disabled(service.isLoading)
             }
-            if let error { Text(error).foregroundStyle(.secondary) }
             if let match = service.selectedMatch {
                 Text(match.status == .ended ? "Match finished" : match.localCanAct ? "Your turn" : "Waiting for the next turn")
                     .font(.subheadline)

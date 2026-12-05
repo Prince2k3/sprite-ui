@@ -154,6 +154,17 @@ func openTurnBasedGames(using services: GameCenterServices) throws {
 ```
 
 Sign-in happens first when needed, keeping the requested player counts and group.
+Native matchmaking works in Debug and Release builds, including Simulator and
+Xcode-launched device builds. `.live` selects Apple's APIs; it does not mean a
+Release build or production Game Center environment. Signing, configuration,
+and the active GameKit environment still apply.
+
+SpriteUI waits for an existing UIKit presentation or dismissal to finish before
+opening the matchmaker. A presentation failure appears as a Game Center alert,
+without opening a replacement error sheet. The error remains available through
+`services.lastError` until acknowledged; `dismissError()` clears it without
+ending a match or disconnecting a session.
+
 When GameKit activates a match, SpriteUI loads its current data into
 `services.turnBased.selectedMatch`, then dismisses the native matchmaker. Observe
 that value to open your game's turn interface. Cancelling the browser leaves

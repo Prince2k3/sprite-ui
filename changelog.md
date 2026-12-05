@@ -11,6 +11,11 @@ type: permanent
 
 ## 0.6.1 — 2026-12-05
 
+- Wait for UIKit presentation transitions to finish before opening the native
+  turn-based matchmaker, and allow asynchronous controller attachment instead
+  of incorrectly reporting the service as unavailable.
+- Show Game Center presentation failures as alerts, without a replacement error
+  sheet. Acknowledging an error preserves the selected match and session.
 - Present live turn-based matchmaking through Apple's native match browser from
   the app's existing window, without an intermediate SpriteUI sheet. Preserve
   the local match list only for explicit preview services.

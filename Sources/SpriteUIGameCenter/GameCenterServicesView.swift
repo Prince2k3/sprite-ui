@@ -83,6 +83,13 @@ private struct GameCenterServicesModifier: ViewModifier {
                         .onAppear { sheets.appeared(cycleID: sheetCycle.id) }
                 }
             }
+            .alert("Game Center", isPresented: Binding(get: {
+                services.lastError != nil && sheets.cycle == nil && services.destination == nil
+            }, set: { if !$0 { services.dismissError() } })) {
+                Button("OK", role: .cancel) { services.dismissError() }
+            } message: {
+                Text(services.lastError?.localizedDescription ?? "")
+            }
             .onChange(of: services.presentationRevision, initial: true) { _, revision in
                 let request = services.presentsServiceSheet ? services.destination.map {
                     GameCenterServiceSheetState.Request(revision: revision, destination: $0)
@@ -126,7 +133,6 @@ public struct GameCenterServicesView: View {
                     .disabled(!services.isPreview && !GameCenterChallenges.isSupported)
                 Button("Setup help") { services.present(.setup) }
             }.buttonStyle(.bordered)
-            if let error = services.lastError { Text(error.localizedDescription).font(.caption).foregroundStyle(.red) }
         }
     }
     private var menuColumns: [GridItem] {

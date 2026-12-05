@@ -5,6 +5,16 @@ import Foundation
 import Testing
 
 @MainActor @Suite struct GameCenterTurnBasedPresentationTests {
+    @Test func acknowledgingPresentationErrorKeepsTheSelectedMatch() async throws {
+        let services = GameCenterServices.preview()
+        let selected = try await services.turnBased.findMatch()
+        services.recordFailure(GameCenterServiceError.unavailable)
+        #expect(services.lastError == .unavailable)
+        services.dismissError()
+        #expect(services.lastError == nil)
+        #expect(services.turnBased.selectedMatch?.id == selected.id)
+    }
+
     @Test func requestsUseTurnBasedLimitsAndKeepTheirConfiguration() throws {
         let maximum = GKMatchRequest.maxPlayersAllowedForMatch(of: .turnBased)
         let request = GameCenterMatchRequest(minPlayers: 2, maxPlayers: maximum, playerGroup: 72)
@@ -238,3 +248,122 @@ import Testing
     }
     func resumeLoad() { let callback = paused; paused = nil; callback?.resume() }
 }
+
+
+#if os(iOS) || os(tvOS) || os(visionOS)
+import UIKit
+import SwiftUI
+
+@MainActor @Suite(.serialized) struct GameCenterUIKitPresentationTests {
+    @Test func servicePresentationFailureIsAnAlertInsteadOfASheet() async throws {
+        let services = GameCenterServices.preview()
+        let host = UIHostingController(rootView: Text("Game").gameCenter(services))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { host.dismiss(animated: false); window.isHidden = true }
+        host.view.layoutIfNeeded()
+        services.recordFailure(GameCenterServiceError.unavailable)
+        for _ in 0..<100 where host.presentedViewController == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let alert = try #require(host.presentedViewController as? UIAlertController)
+        #expect(alert.preferredStyle == .alert)
+        #expect(alert.message == GameCenterServiceError.unavailable.localizedDescription)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
+    }
+
+    @Test(arguments: [false, true])
+    func waitsForPresentingAndDismissingControllers(dismissing: Bool) async throws {
+        let fixture = UIKitPresentationFixture()
+        fixture.root.appearing = !dismissing
+        fixture.root.disappearing = dismissing
+        var retries = 0
+        let presenter = fixture.presenter(retry: {
+            retries += 1
+            fixture.root.appearing = false
+            fixture.root.disappearing = false
+        })
+        fixture.start(presenter)
+        await presenter.task?.value
+        #expect(retries == 1 && fixture.presentations == 1 && fixture.failures == 0)
+    }
+
+    @Test func asynchronousUIKitAcceptanceIsNotReportedAsUnavailable() async {
+        let fixture = UIKitPresentationFixture()
+        fixture.acceptImmediately = false
+        let presenter = fixture.presenter(retry: { fixture.accepted = true })
+        fixture.start(presenter)
+        await presenter.task?.value
+        #expect(fixture.presentations == 1 && fixture.failures == 0)
+    }
+
+    @Test func cancelledRequestCannotPresentAfterTheTransitionFinishes() async {
+        let fixture = UIKitPresentationFixture()
+        fixture.root.appearing = true
+        var presenter: GameCenterUIKitPresentation!
+        presenter = fixture.presenter(retry: {
+            presenter.cancel()
+            fixture.root.appearing = false
+        })
+        fixture.start(presenter)
+        let task = presenter.task
+        await task?.value
+        #expect(fixture.presentations == 0 && fixture.failures == 0)
+    }
+
+    @Test func replacedRequestCannotPresentAfterTheTransitionFinishes() async {
+        let fixture = UIKitPresentationFixture()
+        fixture.root.appearing = true
+        let presenter = fixture.presenter(retry: {
+            fixture.current = false
+            fixture.root.appearing = false
+        })
+        fixture.start(presenter)
+        await presenter.task?.value
+        #expect(fixture.presentations == 0 && fixture.failures == 0)
+    }
+
+    @Test func unavailableWindowFailsOnceInsteadOfWaitingForever() async {
+        let fixture = UIKitPresentationFixture()
+        fixture.root.disappearing = true
+        let presenter = fixture.presenter(retry: {})
+        fixture.start(presenter)
+        await presenter.task?.value
+        #expect(fixture.presentations == 0 && fixture.failures == 1)
+    }
+}
+
+@MainActor private final class UIKitPresentationFixture {
+    final class Surface: UIView {
+        weak var attachedWindow: UIWindow?
+        override var window: UIWindow? { attachedWindow }
+    }
+    final class Controller: UIViewController {
+        var appearing = false, disappearing = false
+        override var isBeingPresented: Bool { appearing }
+        override var isBeingDismissed: Bool { disappearing }
+    }
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+    let root = Controller(), controller = UIViewController()
+    var presentations = 0, failures = 0
+    var acceptImmediately = true, accepted = false, current = true
+
+    init() {
+        let surface = Surface(frame: window.bounds)
+        surface.attachedWindow = window
+        root.view = surface
+        window.rootViewController = root
+    }
+    func presenter(retry: @escaping @MainActor () async throws -> Void) -> GameCenterUIKitPresentation {
+        .init(maximumChecks: 3, retry: retry, present: { [self] source, target in
+            #expect(source === root && target === controller)
+            presentations += 1
+            accepted = acceptImmediately
+        }, accepted: { [self] _ in accepted })
+    }
+    func start(_ presenter: GameCenterUIKitPresentation) {
+        presenter.start(controller, in: window, isCurrent: { [self] in current }, failed: { [self] in failures += 1 })
+    }
+}
+#endif

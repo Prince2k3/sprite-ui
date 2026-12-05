@@ -211,6 +211,9 @@ public final class GameCenterServices {
         return session
     }
 
+    /// Acknowledges the current service error without changing a match or session.
+    public func dismissError() { lastError = nil }
+
     /// Dismisses only this service flow. A ready match is retained until
     /// disconnect; cancelling authentication/matchmaking discards its pending world.
     public func dismiss() {
