@@ -35,12 +35,12 @@ import Testing
         #expect(throws: (any Error).self) { try GameCenterMatchRequest(playerGroup: -1).nativeTurnBasedRequest() }
     }
 
-    @Test func liveRequestWaitsForSignInWithoutPresentingCustomTurnUI() throws {
-        let services = GameCenterServices(mode: .live)
+    @Test func liveRequestChecksTheAccountWithoutPresentingCustomUI() throws {
+        let services = makeAccountCheckingServices()
         let request = GameCenterMatchRequest(playerGroup: 19)
         if services.capabilities.supportsNativeTurnBasedMatchmaker {
             try services.presentTurnBasedMatchmaking(request)
-            #expect(services.destination == .signIn)
+            #expect(services.destination == nil && !services.presentsServiceSheet)
             #expect(services.turnBasedMatchRequest == request)
             #expect(!services.presentsNativeTurnBasedMatchmaker)
         } else {
@@ -71,8 +71,9 @@ import Testing
         let fixture = try TurnBasedPresentationFixture()
         let session = fixture.session()
         session.begin(in: fixture.window)
-        fixture.receive?(fixture.matchID, false)
-        fixture.receive?(fixture.matchID, true)
+        fixture.browserDismissed = true
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: false))
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: true))
         let selection = try #require(session.selectionTask)
         await selection.value
         #expect(fixture.service.selectedMatch?.id == fixture.matchID)
@@ -84,10 +85,11 @@ import Testing
     @Test func queuedInboxRefreshDoesNotRaceThePlayersSelection() async throws {
         let fixture = try TurnBasedPresentationFixture()
         try fixture.service.start()
-        fixture.receive?(fixture.matchID, false)
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: false))
         let session = fixture.session()
         session.begin(in: fixture.window)
-        fixture.receive?(fixture.matchID, false)
+        fixture.browserDismissed = true
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: false))
         let task = try #require(session.selectionTask)
         await task.value
         #expect(fixture.service.selectedMatch?.id == fixture.matchID)
@@ -99,7 +101,7 @@ import Testing
     @Test func backgroundEventOutsideTheBrowserOnlyRefreshesTheInbox() async throws {
         let fixture = try TurnBasedPresentationFixture()
         try fixture.service.start()
-        fixture.receive?(fixture.matchID, false)
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: false))
         for _ in 0..<100 where fixture.service.matches.isEmpty { await Task.yield() }
         #expect(fixture.service.matches.count == 1)
         #expect(fixture.service.selectedMatch == nil && fixture.presentations == 0)
@@ -110,7 +112,7 @@ import Testing
         fixture.pauseLoad = true
         let session = fixture.session()
         session.begin(in: fixture.window)
-        fixture.receive?(fixture.matchID, true)
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: true))
         let task = try #require(session.selectionTask)
         await fixture.waitForLoad()
         fixture.current = false
@@ -133,7 +135,7 @@ import Testing
         fixture.pauseLoad = true
         let session = fixture.session()
         session.begin(in: fixture.window)
-        fixture.receive?(fixture.matchID, true)
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: true))
         let task = try #require(session.selectionTask)
         await fixture.waitForLoad()
         fixture.current = false
@@ -149,7 +151,7 @@ import Testing
         fixture.pauseLoad = true
         let session = fixture.session()
         session.begin(in: fixture.window)
-        fixture.receive?(fixture.matchID, true)
+        fixture.receive?(.updated(fixture.matchID, didBecomeActive: true))
         let task = try #require(session.selectionTask)
         await fixture.waitForLoad()
         fixture.context.invalidate()
@@ -203,12 +205,13 @@ import Testing
     let context: GameCenterServiceContext
     let matchID: String
     lazy var service = GameCenterTurnBasedMatches(context: context, driver: driver)
-    var receive: (@MainActor @Sendable (String, Bool) -> Void)?
+    var receive: (@MainActor @Sendable (GameCenterTurnBasedEvent) -> Void)?
     var closed: (@MainActor (GameCenterServiceError?) -> Void)?
     var dismissed: (@MainActor () -> Void)?
     var results: [GameCenterServiceError?] = []
     var presentations = 0, dismissals = 0
     var current = true
+    var browserDismissed = false
     var presentationError: GameCenterServiceError?
     var pauseLoad = false
     private var paused: CheckedContinuation<Void, Never>?
@@ -239,7 +242,7 @@ import Testing
             presentations += 1; seenWindow = window; closed = close
             #expect(request.playerGroup == 42)
             if let presentationError { throw presentationError }
-        }, dismiss: { [self] callback in dismissals += 1; dismissed = callback }),
+        }, dismiss: { [self] callback in dismissals += 1; dismissed = callback }, canSelect: { [weak self] in self?.browserDismissed == true }),
               isCurrent: { [weak self] in self?.current == true }, finished: { [weak self] in self?.results.append($0) })
     }
     func waitForLoad() async {
@@ -271,6 +274,53 @@ import SwiftUI
         #expect(alert.preferredStyle == .alert)
         #expect(alert.message == GameCenterServiceError.unavailable.localizedDescription)
         #expect(services.destination == nil && !services.presentsServiceSheet)
+    }
+
+    @Test func accountCheckShowsSettingsAlertWithoutPresentingASignInSheet() async throws {
+        // Complete before yielding so parallel suites never share a pending
+        // system authentication lease.
+        let multiplayer = GameCenterMultiplayer(authenticationDriver: .init(start: {
+            $0(.init(UIViewController()), nil)
+        }, cancel: {}))
+        let services = GameCenterServices(mode: .live, authenticationCoordinator: multiplayer)
+        let host = UIHostingController(rootView: Text("Game").gameCenter(services))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { services.shutdown(); host.dismiss(animated: false); window.isHidden = true }
+        host.view.layoutIfNeeded()
+        services.present(.signIn)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
+        #expect(host.presentedViewController == nil)
+        #expect(services.lastError == .notAuthenticated)
+        for _ in 0..<250 where !(host.presentedViewController is UIAlertController) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(host.presentedViewController is UIAlertController)
+        let alert = host.presentedViewController as? UIAlertController
+        #expect(alert?.preferredStyle == .alert)
+        #expect(alert?.message == GameCenterServiceError.notAuthenticated.localizedDescription)
+        #expect(services.destination == nil && multiplayer.authenticationState == .unauthenticated)
+        #expect(multiplayer.authenticationController == nil)
+    }
+
+    @Test func standaloneSignInUsesSettingsAlertWithoutStartingAuthentication() async throws {
+        var starts = 0
+        let multiplayer = GameCenterMultiplayer(authenticationDriver: .init(start: { _ in starts += 1 }, cancel: {}))
+        let host = UIHostingController(rootView: GameCenterAuthenticationView(multiplayer: multiplayer))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { multiplayer.shutdown(); host.dismiss(animated: false); window.isHidden = true }
+        host.view.layoutIfNeeded()
+        for _ in 0..<250 where !(host.presentedViewController is UIAlertController) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(host.presentedViewController is UIAlertController)
+        let alert = host.presentedViewController as? UIAlertController
+        #expect(alert?.preferredStyle == .alert)
+        #expect(alert?.message == GameCenterServiceError.notAuthenticated.localizedDescription)
+        #expect(starts == 0 && multiplayer.authenticationController == nil)
     }
 
     @Test(arguments: [false, true])

@@ -57,7 +57,10 @@ public final class GameCenterMultiplayer {
     }
 
     public func cancelAuthentication() {
-        guard authenticationState == .authenticating else { return }
+        switch authenticationState {
+        case .unauthenticated, .authenticating, .failed: break
+        default: return
+        }
         authenticationAttempt.cancel(); authenticationState = .unauthenticated
         releaseAuthentication()
     }

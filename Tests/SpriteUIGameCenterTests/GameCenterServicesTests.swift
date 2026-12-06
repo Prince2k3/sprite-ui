@@ -13,12 +13,12 @@ import Testing
         #expect(services.networkSession == nil && services.lastError == nil)
     }
 
-    @Test func liveDestinationsRouteThroughSignInWithoutStartingIt() {
-        let services = GameCenterServices()
+    @Test func liveDestinationsCheckTheAccountWithoutASignInSheet() {
+        let services = makeAccountCheckingServices()
         for destination in [GameCenterDestination.matchmaking, .turnBased, .achievements, .leaderboards, .leaderboard("scores")] {
             services.present(destination)
-            #expect(services.destination == .signIn)
-            #expect(services.multiplayer.authenticationState == .unauthenticated)
+            #expect(services.destination == nil && !services.presentsServiceSheet)
+            #expect(services.multiplayer.authenticationState == .authenticating)
             services.dismiss()
             #expect(services.destination == nil)
         }
@@ -43,23 +43,23 @@ import Testing
     }
 
     @Test func pendingConnectionHoldsWorldWeaklyAndDismissReleasesTheFlow() throws {
-        let services = GameCenterServices()
+        let services = makeAccountCheckingServices()
         var world: World? = World()
         weak var weakWorld = world
         try services.connect(in: try #require(world))
-        #expect(services.destination == .signIn)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
         #expect(throws: GameCenterServiceError.operationInProgress) { try services.connect(in: World()) }
         world = nil
         #expect(weakWorld == nil)
         services.dismiss()
         try services.connect(in: World())
-        #expect(services.destination == .signIn)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
         services.shutdown()
         #expect(services.destination == nil && services.networkSession == nil)
     }
 
     @Test func invalidRequestsDoNotReserveAPendingConnection() throws {
-        let services = GameCenterServices()
+        let services = makeAccountCheckingServices()
         #expect(throws: GameCenterError.self) {
             try services.connect(in: World(), request: .init(minPlayers: 3, maxPlayers: 2))
         }
@@ -73,15 +73,15 @@ import Testing
     }
 
     @Test func disconnectRetiresAConnectionQueuedBehindSignIn() throws {
-        let services = GameCenterServices()
+        let services = makeAccountCheckingServices()
         try services.connect(in: World())
-        #expect(services.destination == .signIn)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
         services.disconnect()
         #expect(services.destination == nil)
         services.authenticationDidChange()
         #expect(services.destination == nil)
         try services.connect(in: World())
-        #expect(services.destination == .signIn)
+        #expect(services.destination == nil && !services.presentsServiceSheet)
     }
 
     @Test func accountIdentityChangeClearsProgressAndMatchesEvenWithAnAuthenticatedStatus() async throws {

@@ -8,6 +8,7 @@ final class GameCenterTurnBasedPresentationSession<Window: AnyObject> {
     struct Driver {
         var present: (Window, GameCenterMatchRequest, @escaping @MainActor (GameCenterServiceError?) -> Void) throws -> Void
         var dismiss: (@escaping @MainActor () -> Void) -> Void
+        var canSelect: @MainActor () -> Bool = { false }
     }
     private let service: GameCenterTurnBasedMatches
     private let request: GameCenterMatchRequest
@@ -32,12 +33,13 @@ final class GameCenterTurnBasedPresentationSession<Window: AnyObject> {
         started = true
         do {
             _ = try request.nativeTurnBasedRequest()
-            lease = try service.beginNativeSelection(isCurrent: isCurrent) { [weak self] id in self?.select(id) }
+            lease = try service.beginNativeSelection(isCurrent: isCurrent, canSelect: driver.canSelect,
+                failed: { [weak self] in self?.finish($0) }) { [weak self] id in self?.nativeMatchSelected(id) }
             try driver.present(window, request) { [weak self] error in self?.finish(error) }
         } catch { finish(gameCenterServiceFailure(error)) }
     }
 
-    private func select(_ id: String) {
+    func nativeMatchSelected(_ id: String) {
         guard !retired, !finishing, selectionTask == nil, isCurrent(), let lease else { return }
         selectionTask = Task { [weak self, service] in
             do {
@@ -80,6 +82,17 @@ final class GameCenterTurnBasedPresentationSession<Window: AnyObject> {
 private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnBasedMatchmakerViewControllerDelegate {
     private(set) var controller: GKTurnBasedMatchmakerViewController?
     private var closed: (@MainActor (GameCenterServiceError?) -> Void)?
+    var selected: (@MainActor (String) -> Void)?
+    private var browser = GameCenterTurnBasedBrowserState()
+    var canSelect: Bool {
+        #if os(macOS)
+        browser.allowsSelection(isDismissing: false)
+        #else
+        browser.allowsSelection(isDismissing: controller.map {
+            $0.isBeingDismissed || $0.presentingViewController == nil
+        } ?? false, isInteractive: controller?.transitionCoordinator?.isInteractive == true)
+        #endif
+    }
     #if os(macOS)
     private let dialog = GKDialogController()
     private var presented = false
@@ -97,6 +110,12 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
         self.controller = controller
         self.closed = closed
         #if os(macOS)
+        let presence = MatchmakerPresenceView(frame: .zero)
+        presence.isHidden = true
+        presence.windowChanged = { [weak self] attached in
+            if attached { self?.browser.presented() } else { self?.browser.left() }
+        }
+        controller.view.addSubview(presence)
         dialog.parentWindow = window
         presented = dialog.present(controller)
         guard presented else { throw GameCenterServiceError.unavailable }
@@ -106,12 +125,14 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
             return self?.controller === controller && isCurrent()
         }, presented: { [weak self, weak controller] in
             guard let self, let controller, self.controller === controller else { return }
+            self.browser.presented()
             controller.presentationController?.delegate = self
         }, failed: { [weak self] in self?.closed?(.unavailable) })
         #endif
     }
 
     func dismiss(completion: @escaping @MainActor () -> Void) {
+        browser.cancel()
         closed = nil
         #if !os(macOS)
         presentation.cancel()
@@ -137,6 +158,7 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
 
     func turnBasedMatchmakerViewControllerWasCancelled(_ viewController: GKTurnBasedMatchmakerViewController) {
         guard viewController === controller else { return }
+        browser.cancel()
         closed?(nil)
     }
 
@@ -144,15 +166,30 @@ private final class NativeTurnBasedMatchmaker: NSObject, @preconcurrency GKTurnB
         guard viewController === controller else { return }
         closed?(gameCenterServiceFailure(error))
     }
-    // Selection arrives through GKLocalPlayerListener.receivedTurnEventFor,
-    // including tvOS, where the old didFindMatch delegate isn't available.
+    #if !os(tvOS)
+    // Retain the explicit selection callback where GameKit provides it. Modern
+    // turn events also arrive, so the session deduplicates both paths.
+    func turnBasedMatchmakerViewController(_ viewController: GKTurnBasedMatchmakerViewController, didFind match: GKTurnBasedMatch) {
+        guard viewController === controller else { return }
+        selected?(match.matchID)
+    }
+    #endif
 }
 
 #if !os(macOS)
 extension NativeTurnBasedMatchmaker: UIAdaptivePresentationControllerDelegate {
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         guard presentationController.presentedViewController === controller else { return }
+        browser.cancel()
         closed?(nil)
+    }
+}
+#else
+private final class MatchmakerPresenceView: NSView {
+    var windowChanged: (@MainActor (Bool) -> Void)?
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowChanged?(window != nil)
     }
 }
 #endif
@@ -164,7 +201,8 @@ private func turnBasedWindowHost(service: GameCenterTurnBasedMatches, request: G
     let native = NativeTurnBasedMatchmaker()
     let session = GameCenterTurnBasedPresentationSession<TurnBasedWindow>(service: service, request: request,
         driver: .init(present: { try native.present(in: $0, request: $1, isCurrent: isCurrent, closed: $2) },
-                      dismiss: { native.dismiss(completion: $0) }), isCurrent: isCurrent, finished: finished)
+                      dismiss: { native.dismiss(completion: $0) }, canSelect: { native.canSelect }), isCurrent: isCurrent, finished: finished)
+    native.selected = { [weak session] in session?.nativeMatchSelected($0) }
     return GameCenterDashboardWindowHost(isCurrent: isCurrent, begin: { session.begin(in: $0) }, end: { session.cancel() })
 }
 #endif
@@ -250,3 +288,16 @@ struct GameCenterTurnBasedPresentation: View {
     }
 }
 #endif
+
+/// A background save is not a selection merely because the browser is open.
+struct GameCenterTurnBasedBrowserState {
+    private var hasPresented = false
+    private var hasLeft = false
+    private var isCancelled = false
+    mutating func presented() { hasPresented = true; hasLeft = false }
+    mutating func left() { if hasPresented { hasLeft = true } }
+    mutating func cancel() { isCancelled = true }
+    func allowsSelection(isDismissing: Bool, isInteractive: Bool = false) -> Bool {
+        !isCancelled && !isInteractive && hasPresented && (hasLeft || isDismissing)
+    }
+}

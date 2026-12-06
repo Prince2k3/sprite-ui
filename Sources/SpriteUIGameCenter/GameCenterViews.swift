@@ -1,56 +1,24 @@
 import SwiftUI
 @preconcurrency import GameKit
 
-/// Present in a SwiftUI sheet. The Sign In button starts authentication;
-/// merely constructing or displaying the view never starts Game Center login.
+/// Sign-in guidance for Settings. Install as an ordinary child or background;
+/// this view never presents a GameKit login controller or starts authentication.
 @MainActor
 public struct GameCenterAuthenticationView: View {
     private let multiplayer: GameCenterMultiplayer
     @Environment(\.dismiss) private var dismiss
+    @State private var showingGuidance = false
 
     public init(multiplayer: GameCenterMultiplayer) { self.multiplayer = multiplayer }
 
     public var body: some View {
-        ZStack {
-            #if !os(watchOS)
-            if let controller = multiplayer.authenticationController {
-                GameCenterControllerView(controller: controller)
-                    .id(ObjectIdentifier(controller))
-            } else {
-                authenticationContent
+        Color.clear
+            .onAppear { showingGuidance = multiplayer.authenticationState != .authenticated }
+            .alert("Sign in to Game Center", isPresented: $showingGuidance) {
+                Button("OK", role: .cancel) { dismiss() }
+            } message: {
+                Text(GameCenterServiceError.notAuthenticated.localizedDescription)
             }
-            #else
-            ScrollView { authenticationContent }
-            #endif
-        }
-        .onDisappear { multiplayer.cancelAuthentication() }
-    }
-
-    private var authenticationContent: some View {
-        VStack(spacing: 16) {
-            Text("Game Center").font(.headline)
-            switch multiplayer.authenticationState {
-            case .unauthenticated:
-                Text("Sign in to use your Game Center account.")
-                Button("Sign In") { multiplayer.authenticate() }
-            case .authenticating:
-                ProgressView("Signing in…")
-            case .authenticated:
-                Text(multiplayer.localPeer?.displayName ?? "Signed in")
-                Button("Done") { dismiss() }
-            case .failed(let message):
-                Text(message)
-                Button("Try Again") { multiplayer.authenticate() }
-            }
-            if multiplayer.authenticationState != .authenticated {
-                Button("Cancel", role: .cancel) {
-                    multiplayer.cancelAuthentication()
-                    dismiss()
-                }
-            }
-        }
-        .padding()
-        .multilineTextAlignment(.center)
     }
 }
 
@@ -91,16 +59,18 @@ public struct GameCenterMatchmakingView: View {
             matchmakingContent
             #endif
         }
+        .gameCenterErrorAlert($actionError)
+        .onChange(of: multiplayer.matchmakingState, initial: true) { _, state in
+            if case .failed(let message) = state { actionError = message }
+        }
         .onDisappear { multiplayer.cancelMatchmaking() }
     }
 
     private var matchmakingContent: some View {
         VStack(spacing: 16) {
             Text("Game Center Multiplayer").font(.headline)
-            if let actionError { Text(actionError) }
             switch multiplayer.matchmakingState {
             case .idle, .failed:
-                if case .failed(let message) = multiplayer.matchmakingState { Text(message) }
                 if multiplayer.hasPendingInvite {
                     Text("Invitation from \(multiplayer.pendingInviterName ?? "a player")")
                     Button("Accept Invitation") { perform { try multiplayer.acceptPendingInvite() } }
@@ -213,3 +183,14 @@ private final class GameCenterMacMatchmakerHost: NSViewController {
     }
 }
 #endif
+
+/// Operation failures are alerts on the current screen, never error sheets.
+extension View {
+    func gameCenterErrorAlert(_ message: Binding<String?>) -> some View {
+        alert("Game Center", isPresented: Binding(get: { message.wrappedValue != nil }, set: {
+            if !$0 { message.wrappedValue = nil }
+        })) {
+            Button("OK", role: .cancel) { message.wrappedValue = nil }
+        } message: { Text(message.wrappedValue ?? "") }
+    }
+}

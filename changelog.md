@@ -2,7 +2,7 @@
 title: SpriteUI Changelog
 tags: [spriteui, releases]
 created: 2026-11-25
-updated: 2026-12-05
+updated: 2026-12-06
 status: active
 type: permanent
 ---
@@ -11,6 +11,16 @@ type: permanent
 
 ## 0.6.1 — 2026-12-05
 
+- Separate native turn-based selections from ordinary updates and match endings.
+  Background saves no longer choose another game or dismiss the match browser.
+- Handle GameKit's native in-turn quit requests, preserving saved data, passing
+  to eligible participants in circular slot order, and finishing when no player
+  can continue. Ignore duplicate requests and report failures through alerts.
+- Preserve cached matches and their listener when a caller cancels an operation;
+  account changes and explicit shutdown still retire the previous player's state.
+- Replace live sign-in sheets with a silent account check and an alert directing
+  unsigned-in players to Game Center in Settings. Bound stalled checks, retire
+  old callbacks on retry, and show built-in menu operation errors as alerts.
 - Wait for UIKit presentation transitions to finish before opening the native
   turn-based matchmaker, and allow asynchronous controller attachment instead
   of incorrectly reporting the service as unavailable.

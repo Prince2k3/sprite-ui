@@ -97,6 +97,9 @@ private struct GameCenterServicesModifier: ViewModifier {
                 sheets.update(request)
             }
             .onChange(of: services.multiplayer.authenticationState, initial: true) { _, _ in services.authenticationDidChange() }
+            #if !os(watchOS)
+            .onChange(of: services.multiplayer.authenticationController.map(ObjectIdentifier.init)) { _, _ in services.authenticationDidChange() }
+            #endif
             .onChange(of: services.multiplayer.localPeer?.id) { _, _ in services.authenticationDidChange() }
             .onChange(of: services.multiplayer.matchmakingState) { _, _ in services.matchmakingDidChange() }
             .onChange(of: scenePhase) { _, phase in if phase == .background { services.party.applicationDidEnterBackground() } }
@@ -158,7 +161,7 @@ private struct GameCenterServicesSheet: View {
             case .signIn:
                 if services.isPreview {
                     message(title: "Local preview", text: "Preview services use a local identity. No Game Center sign-in is needed.")
-                } else { GameCenterAuthenticationView(multiplayer: services.multiplayer) }
+                } else { EmptyView() }
             case .matchmaking:
                 if services.isPreview {
                     message(title: "Local preview", text: "Real-time Game Center matchmaking needs two signed-in accounts. Use InMemoryNetwork to preview entity replication without an account.")

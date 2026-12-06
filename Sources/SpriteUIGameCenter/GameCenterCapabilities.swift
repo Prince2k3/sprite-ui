@@ -49,12 +49,13 @@ public struct GameCenterCapabilities: Equatable, Sendable {
     }
 
     enum PresentationRoute: Equatable {
-        case standard, data, nativeDashboard, nativeTurnBasedMatchmaker, unavailable
+        case standard, data, accountAlert, nativeDashboard, nativeTurnBasedMatchmaker, unavailable
         var usesSheet: Bool { self == .standard || self == .data }
     }
 
     func route(for destination: GameCenterDestination, isPreview: Bool = false) -> PresentationRoute {
         switch destination {
+        case .signIn: isPreview ? .standard : .accountAlert
         case .turnBased: isPreview ? .standard : (supportsNativeTurnBasedMatchmaker ? .nativeTurnBasedMatchmaker : .unavailable)
         case .matchmaking: supportsRealTimeMatches ? .standard : .unavailable
         case .achievements, .leaderboards, .leaderboard: isPreview ? .data : (supportsNativeDashboard ? .nativeDashboard : .unavailable)

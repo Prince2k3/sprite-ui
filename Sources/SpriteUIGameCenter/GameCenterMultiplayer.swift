@@ -95,10 +95,11 @@ public enum GameCenterMatchmakingState: Equatable, Sendable {
 /// User-driven Game Center authentication and real-time matchmaking.
 ///
 /// Keep one coordinator per application. Construction does not access GameKit,
-/// sign in, or start matchmaking. Present `GameCenterAuthenticationView` and
-/// `GameCenterMatchmakingView` in SwiftUI sheets; their buttons initiate work.
-/// Alternatively call the corresponding actions from your own buttons and use
-/// the views to display the native GameKit UI. No native controllers are public.
+/// sign in, or start matchmaking. Prefer `GameCenterServices` and its SwiftUI
+/// host for account checks and Settings alerts. `GameCenterAuthenticationView`
+/// is an ordinary child that shows Settings guidance, never a login sheet.
+/// `GameCenterMatchmakingView` displays the real-time matchmaker after the
+/// account is authenticated. No native controllers are public.
 ///
 /// When `matchmakingState == .ready`, use `transport` and `hostPeerID` to create
 /// a NetworkSession with `.host` if transport.localPeer.id == hostPeerID, or
@@ -183,7 +184,10 @@ public final class GameCenterMultiplayer {
     }
 
     public func cancelAuthentication() {
-        guard authenticationState == .authenticating else { return }
+        switch authenticationState {
+        case .unauthenticated, .authenticating, .failed: break
+        default: return
+        }
         authenticationAttempt.cancel()
         authenticationController = nil
         authenticationState = .unauthenticated

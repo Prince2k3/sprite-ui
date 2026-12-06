@@ -36,7 +36,7 @@ private struct ServiceShortcuts: View {
 }
 ```
 
-For live use, construct `GameCenterServices(mode: .live)`. Showing a view or installing the modifier does not sign in or find a match. A player action opens `.signIn`, `.achievements`, `.leaderboards`, `.leaderboard(identifier)`, `.turnBased`, or `.matchmaking`; an account-dependent live destination first routes through sign-in when needed.
+For live use, construct `GameCenterServices(mode: .live)`. Showing a view or installing the modifier does not sign in or find a match. A player action opens `.signIn`, `.achievements`, `.leaderboards`, `.leaderboard(identifier)`, `.turnBased`, or `.matchmaking`; an account-dependent live destination first checks the Game Center account without presenting a sign-in sheet. If GameKit requires sign-in, an alert asks the player to sign in to Game Center in Settings, then return and try again. Already signed-in players continue to the native destination.
 
 The modifier shuts down services when its parent disappears. Keep that parent above menu-to-game transitions. `dismiss()` closes presentation while retaining a ready real-time match; `disconnect()` ends that match and its replication session. `shutdown()` also retires pending work and listeners, without signing the person out of their system account.
 
@@ -89,13 +89,13 @@ on watchOS: live `.turnBased` requests report `.unavailable`, while the
 interface. Explicit local previews retain their scrollable match list. The
 real-time button is disabled because the SDK excludes `GKMatch`.
 
-Live tvOS keeps its native authentication, achievement/leaderboard dashboard, and real-time matchmaking path. Native activity/challenge dashboard actions are unavailable on tvOS, visionOS, and watchOS even where their metadata APIs are supported. The built-in social views disable those native presentation actions in live mode.
+Live tvOS keeps its account check, native achievement/leaderboard dashboard, and real-time matchmaking path. Native activity/challenge dashboard actions are unavailable on tvOS, visionOS, and watchOS even where their metadata APIs are supported. The built-in social views disable those native presentation actions in live mode.
 
 Simulators use the same native dashboard routes as their device platform.
 SpriteUI does not substitute a custom dashboard based on Simulator detection.
 Native dashboard requests trigger GameKit from the app's existing window, using
-an invisible anchor with no intermediate SwiftUI sheet. If sign-in is needed,
-the dashboard waits for the sign-in sheet to finish dismissing first. Setup,
+an invisible anchor with no intermediate SwiftUI sheet. Account checks also
+avoid sheets: players who need to sign in receive Settings guidance in an alert. Setup,
 preview, and other SpriteUI service screens keep their own sheets. Live
 turn-based matchmaking also presents directly from the existing window.
 Authentication, entitlements, configured Game Center resources, and the runtime's
@@ -163,7 +163,28 @@ SpriteUI waits for an existing UIKit presentation or dismissal to finish before
 opening the matchmaker. A presentation failure appears as a Game Center alert,
 without opening a replacement error sheet. The error remains available through
 `services.lastError` until acknowledged; `dismissError()` clears it without
-ending a match or disconnecting a session.
+ending a match or disconnecting a session. Authentication never opens a SpriteUI
+sign-in sheet or presents GameKit's login controller. When sign-in is required,
+the alert asks the player to use Game Center in Settings. Retrying checks the
+account again; callbacks from a failed or cancelled attempt cannot complete
+the retry. A stalled account check times out rather than leaving the menu waiting
+indefinitely. The built-in activity, challenge, progress, party, and matchmaking
+menus also show operation errors as alerts on their current screen.
+
+Ordinary saves, turn updates, and match endings refresh the inbox without
+selecting another game or closing an open browser. Native selections use the
+matchmaker's explicit selection callback or GameKit activation and presentation
+lifecycle signals. Cancelling a read keeps the current cached match and listener;
+changing accounts or shutting down still clears the previous account's state.
+
+When a player chooses Forfeit in the native browser, SpriteUI reloads the match
+and submits the quit through its normal revision and account checks. It preserves
+the saved bytes and orders eligible next participants by slot, wrapping after the
+local participant. If nobody else can continue, it ends the match with the local
+participant marked as quit and preserves the other outcomes. Applications that
+need a different next-player rule can offer their own control and call
+`turnBased.forfeit(_:nextParticipantSlots:)` with the desired order. No quit is
+submitted merely by closing the browser.
 
 When GameKit activates a match, SpriteUI loads its current data into
 `services.turnBased.selectedMatch`, then dismisses the native matchmaker. Observe
@@ -218,7 +239,7 @@ The shared store makes this exercise possible without accounts. Separate preview
 
 ## Connect a world when players act together
 
-For a real-time game, supply the world and replication schema as well as a match request. `connect` drives sign-in and matchmaking, waits for the complete roster, and attaches a session. Retain the world while this is pending because the services hold it weakly.
+For a real-time game, supply the world and replication schema as well as a match request. `connect` checks the account and drives matchmaking, waits for the complete roster, and attaches a session. Retain the world while this is pending because the services hold it weakly.
 
 If you already have a ready match, `startSession` attaches it directly. These helpers show the two entry points.
 

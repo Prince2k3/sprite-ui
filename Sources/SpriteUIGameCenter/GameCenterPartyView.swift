@@ -43,8 +43,10 @@ import SwiftUI
                 Button("Start prepared game") { apply { try services.party.startSession() } }.disabled(!services.party.canStart)
             }
             if services.party.isActive { Button("Leave party") { services.party.leave() } }
-            if let error = services.party.lastError { Text(error.localizedDescription).font(.footnote).foregroundStyle(.red) }
-            if let message { Text(message).font(.footnote) }
+        }
+        .gameCenterErrorAlert($message)
+        .onChange(of: services.party.lastError, initial: true) { _, error in
+            if let error { message = error.localizedDescription }
         }
         .onDisappear { operation = nil; task?.cancel(); task = nil }
     }

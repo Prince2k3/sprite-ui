@@ -2,8 +2,8 @@ import ECSCore
 import Foundation
 import Observation
 
-/// Destinations hosted by `View.gameCenter(_:)`. Presenting sign-in and
-/// matchmaking is always the result of an explicit application action.
+/// Destinations hosted by `View.gameCenter(_:)`. Account checks and
+/// matchmaking always follow an explicit application action.
 public enum GameCenterDestination: Equatable, Sendable {
     case signIn
     case matchmaking
@@ -57,6 +57,8 @@ public final class GameCenterServices {
     }
     @ObservationIgnored private let context: GameCenterServiceContext
     @ObservationIgnored private var pendingDestination: GameCenterDestination?
+    @ObservationIgnored private var authenticationDeadline: Task<Void, Never>?
+    @ObservationIgnored var authenticationCheckTimeout: Duration = .seconds(15)
     @ObservationIgnored private weak var pendingWorld: World?
     @ObservationIgnored private var pendingSchema: NetworkReplicationSchema?
     @ObservationIgnored private var pendingConfiguration: NetworkSessionConfiguration?
@@ -80,13 +82,17 @@ public final class GameCenterServices {
         !isPreview && destination == .turnBased && capabilities.supportsNativeTurnBasedMatchmaker
     }
 
-    public init(mode: GameCenterServicesMode = .live) {
+    public convenience init(mode: GameCenterServicesMode = .live) {
+        self.init(mode: mode, authenticationCoordinator: nil)
+    }
+
+    init(mode: GameCenterServicesMode, authenticationCoordinator: GameCenterMultiplayer?) {
         self.mode = mode
         let context = GameCenterServiceContext(mode: mode)
         self.context = context
-        multiplayer = context.isPreview
+        multiplayer = authenticationCoordinator ?? (context.isPreview
             ? GameCenterMultiplayer(authenticationDriver: .live, permitsAuthentication: false)
-            : GameCenterMultiplayer()
+            : GameCenterMultiplayer())
         achievements = GameCenterAchievements(context: context)
         leaderboards = GameCenterLeaderboards(context: context)
         turnBased = GameCenterTurnBasedMatches(context: context)
@@ -110,8 +116,8 @@ public final class GameCenterServices {
         GameCenterServices(mode: .preview(player: player))
     }
 
-    /// Requests a service screen. A live screen requiring an account first
-    /// presents sign-in, then continues to the originally requested destination.
+    /// Requests a service screen. Live destinations check the account silently.
+    /// If sign-in is required, the host shows Settings guidance in an alert.
     public func present(_ destination: GameCenterDestination) {
         lastError = nil
         guard isPreview || capabilities.route(for: destination) != .unavailable else {
@@ -133,10 +139,22 @@ public final class GameCenterServices {
         if destination != .matchmaking && destination != .signIn {
             pendingWorld = nil; pendingSchema = nil; pendingConfiguration = nil; pendingReplicationPolicy = nil; pendingReplicationBudget = nil
         }
-        if destination == .setup || destination == .signIn || isAuthenticated {
-            pendingDestination = nil; self.destination = destination
+        if isPreview || destination == .setup || isAuthenticated {
+            authenticationDeadline?.cancel(); authenticationDeadline = nil
+            pendingDestination = nil
+            self.destination = (!isPreview && destination == .signIn) ? nil : destination
         } else {
-            pendingDestination = destination; self.destination = .signIn
+            // Checking an account must never mount a sign-in sheet. GameKit may
+            // supply a login controller; the host turns that into Settings guidance.
+            pendingDestination = destination
+            self.destination = nil
+            authenticationDeadline?.cancel()
+            authenticationDeadline = Task { [weak self, delay = authenticationCheckTimeout] in
+                do { try await Task.sleep(for: delay) } catch { return }
+                self?.authenticationTimedOut()
+            }
+            multiplayer.authenticate()
+            authenticationDidChange()
         }
     }
 
@@ -152,7 +170,7 @@ public final class GameCenterServices {
     }
 
     /// Opens Apple's turn-based match browser directly from the installed
-    /// `.gameCenter(services)` host. Requests survive an initial sign-in.
+    /// `.gameCenter(services)` host. Requests wait for the account check.
     /// Observe `turnBased.selectedMatch` to open the selected game.
     public func presentTurnBasedMatchmaking(_ request: GameCenterMatchRequest = .init()) throws {
         guard isPreview || capabilities.supportsNativeTurnBasedMatchmaker else {
@@ -166,7 +184,7 @@ public final class GameCenterServices {
         present(.turnBased)
     }
 
-    /// Starts the user-driven sign-in/matchmaking flow and automatically creates
+    /// Starts the user-driven account check/matchmaking flow and automatically creates
     /// the appropriate host/client session when the complete match is ready.
     /// The world is held weakly until then. Install the SwiftUI modifier first.
     public func connect(in world: World, schema: NetworkReplicationSchema = .init(),
@@ -218,8 +236,10 @@ public final class GameCenterServices {
     /// disconnect; cancelling authentication/matchmaking discards its pending world.
     public func dismiss() {
         let previous = destination
+        let wasCheckingAccount = pendingDestination != nil && !isAuthenticated
+        authenticationDeadline?.cancel(); authenticationDeadline = nil
         destination = nil; pendingDestination = nil
-        if previous == .signIn { multiplayer.cancelAuthentication() }
+        if previous == .signIn || wasCheckingAccount { multiplayer.cancelAuthentication() }
         if previous == .matchmaking { multiplayer.cancelMatchmaking() }
         pendingWorld = nil; pendingSchema = nil; pendingConfiguration = nil; pendingReplicationPolicy = nil; pendingReplicationBudget = nil
     }
@@ -245,18 +265,46 @@ public final class GameCenterServices {
 
     func authenticationDidChange() {
         guard !isPreview else { return }
+        if pendingDestination != nil {
+            #if !os(watchOS)
+            if multiplayer.authenticationController != nil {
+                failAuthentication(.notAuthenticated)
+                return
+            }
+            #endif
+            if case .failed(let message) = multiplayer.authenticationState {
+                failAuthentication(.gameCenter(message))
+                return
+            }
+            if multiplayer.authenticationState == .unauthenticated {
+                failAuthentication(.notAuthenticated)
+                return
+            }
+        }
         updateAuthenticatedIdentity(isAuthenticated ? multiplayer.localPeer?.id : nil)
         if isAuthenticated {
-            // Sign-in explicitly enables the shared services. Register early
-            // enough to receive pending turn notifications before inbox loading.
+            authenticationDeadline?.cancel(); authenticationDeadline = nil
             do { try turnBased.start() } catch { recordFailure(error) }
             if GameCenterActivities.isSupported {
                 do { try activities.startListening() } catch { recordFailure(error) }
             }
+            if let next = pendingDestination {
+                pendingDestination = nil
+                destination = next == .signIn ? nil : next
+            }
         }
-        if isAuthenticated, let next = pendingDestination {
-            pendingDestination = nil; destination = next
-        }
+    }
+
+    func authenticationTimedOut() {
+        guard pendingDestination != nil, !isAuthenticated else { return }
+        failAuthentication(.timedOut)
+    }
+
+    private func failAuthentication(_ error: GameCenterServiceError) {
+        dismiss()
+        multiplayer.cancelAuthentication()
+        updateAuthenticatedIdentity(nil)
+        recordFailure(error)
     }
 
     // Identity is independent of the status enum: switching accounts can keep

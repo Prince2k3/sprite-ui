@@ -27,12 +27,12 @@ import Testing
         #expect(!services.presentsServiceSheet)
     }
 
-    @Test func unauthenticatedDashboardRequestOnlyPresentsTheSignInSheet() {
-        let services = GameCenterServices(mode: .live)
+    @Test func unauthenticatedDashboardChecksTheAccountWithoutASheet() {
+        let services = makeAccountCheckingServices()
         services.present(.leaderboards)
         if services.capabilities.supportsNativeDashboard {
-            #expect(services.destination == .signIn)
-            #expect(services.presentsServiceSheet)
+            #expect(services.destination == nil)
+            #expect(!services.presentsServiceSheet)
         } else {
             #expect(services.destination == nil)
             #expect(!services.presentsServiceSheet)
@@ -71,7 +71,7 @@ import Testing
             }
         }
         #expect(watch.route(for: .matchmaking) == .unavailable)
-        #expect(watch.route(for: .signIn) == .standard)
+        #expect(watch.route(for: .signIn) == .accountAlert)
         #expect(watch.route(for: .turnBased) == .unavailable)
         #expect(watch.route(for: .activities) == .unavailable)
         #expect(watch.route(for: .challenges) == .standard)
@@ -94,19 +94,19 @@ import Testing
             #expect(caps.route(for: destination) == (caps.supportsNativeDashboard ? .nativeDashboard : .unavailable))
             #expect(caps.route(for: destination, isPreview: true) == .data)
         }
-        let services = GameCenterServices(mode: .live)
+        let services = makeAccountCheckingServices()
         #expect(!services.isPreview)
         #expect(services.capabilities == caps)
         #expect(services.multiplayer.authenticationState == .unauthenticated)
     }
 
     @Test func simulatorNativeOnlyDestinationsFollowPlatformSupport() {
-        let services = GameCenterServices(mode: .live)
+        let services = makeAccountCheckingServices()
         for destination in [GameCenterDestination.activityDefinition("activity"), .challengeOverview, .challengeDefinition("challenge")] {
             let supportsNative = services.capabilities.supportsNativeSocialDashboard
             #expect(services.capabilities.route(for: destination) == (supportsNative ? .nativeDashboard : .unavailable))
             services.present(destination)
-            #expect(services.destination == (supportsNative ? .signIn : nil))
+            #expect(services.destination == nil)
             #expect(services.lastError == (supportsNative ? nil : .unavailable))
             services.dismiss()
             #expect(services.multiplayer.authenticationState == .unauthenticated)

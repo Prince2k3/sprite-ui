@@ -31,10 +31,11 @@ import SwiftUI
                     }
                 }
                 if !services.activities.pendingRequests.isEmpty { Text("An activity is waiting. Return to the game to continue.").font(.footnote) }
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 Button("Done") { services.performPresentationAction(revision: presentationRevision) { services.dismiss() } }
             }.padding()
-        }.onDisappear { task?.cancel(); task = nil }
+        }
+        .gameCenterErrorAlert($error)
+        .onDisappear { task?.cancel(); task = nil }
     }
 }
 
@@ -73,9 +74,10 @@ import SwiftUI
                             .disabled(!services.isPreview && !services.capabilities.supportsNativeSocialDashboard)
                     }
                 }
-                if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 Button("Done") { services.performPresentationAction(revision: presentationRevision) { services.dismiss() } }
             }.padding()
-        }.onDisappear { task?.cancel(); task = nil }
+        }
+        .gameCenterErrorAlert($error)
+        .onDisappear { task?.cancel(); task = nil }
     }
 }

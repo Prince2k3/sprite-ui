@@ -153,7 +153,7 @@ import Testing
         let late = try #require(harness.receivers.values.first)
         service?.reset()
         #expect(harness.stops == 1)
-        late(harness.id, false)
+        late(.updated(harness.id, didBecomeActive: false))
         #expect(service?.matches.isEmpty == true)
         try service?.start()
         #expect(harness.starts == 2)
@@ -208,7 +208,7 @@ import Testing
         harness.resume()
         await #expect(throws: GameCenterServiceError.cancelled) { try await task.value }
         #expect(harness.writes == 0)
-        #expect(service.selectedMatch == nil)
+        #expect(service.selectedMatch == match)
     }
 
     @Test func submittedWriteRemainsSerializedUntilCancelledCallbackReturns() async throws {
@@ -239,13 +239,13 @@ import Testing
         let match = try await service.load(id: harness.id)
         _ = try harness.store.update(match, player: alice.id, change: .endTurn(Data(), [1]))
         let receive = try #require(harness.receivers.values.first)
-        receive(harness.id, false)
+        receive(.updated(harness.id, didBecomeActive: false))
         for _ in 0..<100 where service.selectedMatch?.currentTurnSlot != 1 { await Task.yield() }
         #expect(service.selectedMatch?.currentTurnSlot == 1)
         #expect(service.selectedMatch?.localCanAct == false)
         service.reset()
         let loads = harness.loads
-        receive(harness.id, false)
+        receive(.updated(harness.id, didBecomeActive: false))
         for _ in 0..<5 { await Task.yield() }
         #expect(harness.loads == loads)
         #expect(service.matches.isEmpty)
@@ -267,16 +267,16 @@ import Testing
         _ = try await service.load(id: harness.id)
         let second = try harness.store.createMatch(participants: [alice, bob])
         let receive = try #require(harness.receivers.values.first)
-        receive(second, false)
+        receive(.updated(second, didBecomeActive: false))
         for _ in 0..<100 where !service.matches.contains(where: { $0.id == second }) { await Task.yield() }
         #expect(service.matches.contains { $0.id == second })
         #expect(service.selectedMatch?.id == harness.id)
-        receive(second, true)
-        receive(second, false) // Coalescing must retain the activation intent.
+        receive(.updated(second, didBecomeActive: true))
+        receive(.updated(second, didBecomeActive: false)) // Coalescing must retain the activation intent.
         for _ in 0..<100 where service.selectedMatch?.id != second { await Task.yield() }
         #expect(service.selectedMatch?.id == second)
         let loads = harness.loads
-        receive(harness.id, false)
+        receive(.updated(harness.id, didBecomeActive: false))
         for _ in 0..<100 where harness.loads == loads || service.isLoading { await Task.yield() }
         #expect(harness.loads > loads)
         #expect(service.selectedMatch?.id == second)
@@ -289,9 +289,9 @@ import Testing
         let second = try harness.store.createMatch(participants: [alice, bob])
         let receive = try #require(harness.receivers.values.first)
         let loads = harness.loads
-        receive(harness.id, false)
-        receive(second, true)
-        receive(harness.id, true)
+        receive(.updated(harness.id, didBecomeActive: false))
+        receive(.updated(second, didBecomeActive: true))
+        receive(.updated(harness.id, didBecomeActive: true))
         for _ in 0..<100 where harness.loads < loads + 2 || service.isLoading { await Task.yield() }
         #expect(harness.loads >= loads + 2)
         #expect(service.selectedMatch?.id == harness.id)
@@ -309,7 +309,7 @@ private final class TurnBasedTestDriver {
     let context: GameCenterServiceContext
     let id: String
     var starts = 0, stops = 0, loads = 0, writes = 0
-    var receivers: [UUID: @MainActor @Sendable (String, Bool) -> Void] = [:]
+    var receivers: [UUID: @MainActor @Sendable (GameCenterTurnBasedEvent) -> Void] = [:]
     var pauseNextLoad = false
     var pauseNextWrite = false
     var paused: CheckedContinuation<Void, Never>?

@@ -19,7 +19,6 @@ struct GameCenterProgressDataView: View {
                 Text(title).font(.headline)
                 if services.isPreview { Text("Local preview").font(.caption).foregroundStyle(.secondary) }
                 if loading { ProgressView("Loading…") }
-                if let error { Text(error).font(.caption).foregroundStyle(.secondary) }
                 switch destination {
                 case .achievements:
                     if services.achievements.achievements.isEmpty && !loading && error == nil {
@@ -68,6 +67,7 @@ struct GameCenterProgressDataView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
         }
+        .gameCenterErrorAlert($error)
         .task(id: Request(destination: destination, pageStart: pageStart, refresh: refresh, playerID: services.localPlayer?.id.rawValue)) {
             let token = UUID()
             requestToken = token

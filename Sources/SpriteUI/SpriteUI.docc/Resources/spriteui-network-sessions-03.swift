@@ -132,7 +132,8 @@ final class ReplicationLab {
 
 @MainActor @Observable
 final class OnlineRoom {
-    let multiplayer = GameCenterMultiplayer()
+    let services = GameCenterServices(mode: .live)
+    var multiplayer: GameCenterMultiplayer { services.multiplayer }
     let world = World()
     var session: NetworkSession?
     var status = "Optional: configure your signed app before signing in"
@@ -204,7 +205,7 @@ final class OnlineRoom {
 
     func shutdown() {
         endMatch()
-        multiplayer.shutdown()
+        services.shutdown()
     }
 }
 
@@ -212,7 +213,6 @@ final class OnlineRoom {
 struct ContentView: View {
     @State private var lab = ReplicationLab()
     @State private var online = OnlineRoom()
-    @State private var signIn = false
     @State private var matchmaking = false
     var body: some View {
         ScrollView {
@@ -244,7 +244,7 @@ struct ContentView: View {
                 Divider()
                 Text("Optional Game Center").font(.title2)
                 Text("Offline controls above require no account or entitlement.")
-                Button("Sign in…") { signIn = true }
+                Button("Check Game Center account") { online.services.present(.signIn) }
                 Button("Matchmaking…") { matchmaking = true }
                     .disabled(online.multiplayer.authenticationState != .authenticated || online.session != nil)
                 Text("Online model x: \(online.x, specifier: "%.0f")")
@@ -258,9 +258,7 @@ struct ContentView: View {
         }
         .onAppear { lab.start() }
         .onDisappear { lab.stop(); online.shutdown() }
-        .sheet(isPresented: $signIn) {
-            GameCenterAuthenticationView(multiplayer: online.multiplayer)
-        }
+        .gameCenter(online.services)
         .sheet(isPresented: $matchmaking) {
             GameCenterMatchmakingView(multiplayer: online.multiplayer,
                                       request: GameCenterMatchRequest(minPlayers: 2, maxPlayers: 2, playerGroup: 1))

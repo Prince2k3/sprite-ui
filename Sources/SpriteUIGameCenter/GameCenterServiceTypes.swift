@@ -19,7 +19,7 @@ public enum GameCenterServiceError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notAuthenticated: "Sign in to Game Center first."
+        case .notAuthenticated: "Sign in to Game Center in Settings, then return to the game and try again."
         case .unavailable: "This service is not available in the current environment."
         case .invalidIdentifier: "Provide a nonempty Game Center identifier without control characters."
         case .invalidValue: "The value is outside this service's supported range."
@@ -54,6 +54,21 @@ final class GameCenterServiceContext {
 
     func begin() throws -> Operation {
         try Task.checkCancellation()
+        return Operation(player: try currentPlayer(), generation: generation)
+    }
+
+    func validate(_ operation: Operation) throws {
+        try Task.checkCancellation()
+        try validateIdentity(operation)
+    }
+
+    // Cache ownership is independent of cancellation of the task reading it.
+    func validateIdentity(_ operation: Operation) throws {
+        guard operation.generation == generation else { throw GameCenterServiceError.cancelled }
+        guard operation.player.id == (try currentPlayer()).id else { throw GameCenterServiceError.accountChanged }
+    }
+
+    private func currentPlayer() throws -> NetworkPeer {
         let player: NetworkPeer
         switch mode {
         case .preview(let value): player = value
@@ -63,14 +78,7 @@ final class GameCenterServiceContext {
             player = NetworkPeer(id: .init(rawValue: native.spriteUIPlayerID), displayName: native.displayName)
         }
         try validateGameCenterIdentifier(player.id.rawValue)
-        return Operation(player: player, generation: generation)
-    }
-
-    func validate(_ operation: Operation) throws {
-        try Task.checkCancellation()
-        guard operation.generation == generation else { throw GameCenterServiceError.cancelled }
-        let current = try begin()
-        guard operation.player.id == current.player.id else { throw GameCenterServiceError.accountChanged }
+        return player
     }
 
     func invalidate() { generation &+= 1 }

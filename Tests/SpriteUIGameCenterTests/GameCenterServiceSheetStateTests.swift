@@ -2,9 +2,9 @@
 import Testing
 
 @Suite struct GameCenterServiceSheetStateTests {
-    @Test func nativeHandoffWaitsUntilTheSignInSheetFinishesDismissing() throws {
+    @Test func nativeHandoffWaitsUntilTheSetupSheetFinishesDismissing() throws {
         var state = GameCenterServiceSheetState()
-        state.update(.init(revision: 1, destination: .signIn))
+        state.update(.init(revision: 1, destination: .setup))
         let id = try #require(state.cycle?.id)
         state.appeared(cycleID: id)
         state.update(nil)
@@ -57,7 +57,7 @@ import Testing
 
     @Test func aSheetThatNeverAppearedCannotBlockTheNativeDashboard() throws {
         var state = GameCenterServiceSheetState()
-        state.update(.init(revision: 1, destination: .signIn))
+        state.update(.init(revision: 1, destination: .setup))
         let id = try #require(state.cycle?.id)
         state.update(nil)
         #expect(state.cycle == nil)
