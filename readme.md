@@ -12,14 +12,14 @@ and watchOS 11. Platform-specific features are availability-gated.
 See the [platform guide](https://prince2k3.github.io/sprite-ui/documentation/spriteui/apple-platforms).
 
 Add `https://github.com/Prince2k3/sprite-ui.git` in Xcode's **File → Add Package
-Dependencies** and select **Exact Version: 0.6.1**.
+Dependencies** and select **Exact Version: 0.6.2**.
 Choose **SpriteUI** for the complete SDK, or **SpriteUICore** for the engine without
 Game Center and cloud-save integration.
 
 In a Swift package, add:
 
 ```swift
-.package(url: "https://github.com/Prince2k3/sprite-ui.git", exact: "0.6.1")
+.package(url: "https://github.com/Prince2k3/sprite-ui.git", exact: "0.6.2")
 ```
 
 Link the chosen library to your app target. To use a local checkout,

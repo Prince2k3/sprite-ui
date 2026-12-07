@@ -9,7 +9,7 @@ type: permanent
 
 # Changelog
 
-## Unreleased
+## 0.6.2 — 2026-12-06
 
 - Render SF Symbols through `SpriteComponent(systemName:)`, `TextureResource`,
   and cached `ResourceLibrary.texture(systemName:)` requests. Configure weight,
