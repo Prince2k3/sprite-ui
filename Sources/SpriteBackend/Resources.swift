@@ -14,6 +14,8 @@ public enum ResourceLoadingError: Error, Equatable, Sendable {
     case unreadable(URL)
     case emptyAtlas(String)
     case invalidAnimation
+    case invalidSymbolConfiguration
+    case symbolRenderingFailed(String)
 }
 
 // Only the backend touches the lazily-created GPU object. The immutable handle
@@ -29,13 +31,32 @@ public struct TextureResource: Hashable, Sendable, Codable {
     public let id: UUID
     public let name: String?
     public let image: SpriteImage
-    public var size: SIMD2<Float> { [Float(image.width), Float(image.height)] }
+    /// Pixels per scene point. Existing pixel resources default to one.
+    public let scale: Float
+    /// Natural size in scene points, independent of raster resolution.
+    public var size: SIMD2<Float> { [Float(image.width) / scale, Float(image.height) / scale] }
     private let storage = TextureStorage()
 
-    public init(image: SpriteImage, name: String? = nil) {
-        id = UUID(); self.name = name; self.image = image
+    public init(image: SpriteImage, name: String? = nil, scale: Float = 1) {
+        precondition(Self.validScale(scale, image: image), "Texture scale must produce a finite, positive size")
+        id = UUID(); self.name = name; self.image = image; self.scale = scale
     }
-    private enum CodingKeys: String, CodingKey { case id, name, image }
+    private enum CodingKeys: String, CodingKey { case id, name, image, scale }
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decodeIfPresent(String.self, forKey: .name)
+        image = try values.decode(SpriteImage.self, forKey: .image)
+        scale = try values.decodeIfPresent(Float.self, forKey: .scale) ?? 1
+        guard Self.validScale(scale, image: image) else {
+            throw DecodingError.dataCorruptedError(forKey: .scale, in: values,
+                debugDescription: "Texture scale must produce a finite, positive size")
+        }
+    }
+    private static func validScale(_ scale: Float, image: SpriteImage) -> Bool {
+        let width = Float(image.width) / scale, height = Float(image.height) / scale
+        return scale.isFinite && scale > 0 && width.isFinite && height.isFinite && width > 0 && height > 0
+    }
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
@@ -158,7 +179,7 @@ final class ResourceCache<Value: Sendable> {
 @MainActor
 public final class ResourceLibrary {
     public static let shared = ResourceLibrary()
-    private let textures = ResourceCache<TextureResource>()
+    let textures = ResourceCache<TextureResource>()
     private let atlases = ResourceCache<TextureAtlasResource>()
     private let sounds = ResourceCache<AudioResource>()
     let shaders = ResourceCache<ShaderResource>()
@@ -288,7 +309,7 @@ public final class ResourceLibrary {
         }
         return pixels
     }
-    private nonisolated static func pixels(_ image: CGImage) -> SpriteImage? {
+    nonisolated static func pixels(_ image: CGImage) -> SpriteImage? {
         let width = image.width, height = image.height
         guard width > 0, height > 0 else { return nil }
         var data = [UInt8](repeating: 0, count: width * height * 4)

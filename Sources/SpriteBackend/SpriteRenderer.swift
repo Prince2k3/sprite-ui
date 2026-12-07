@@ -786,6 +786,7 @@ public final class SpriteRenderer: SKScene {
                     set: { spriteNode.color = color; spriteNode.colorBlendFactor = blend })
             }
             let size = sprite.size.map { CGSize(width: CGFloat($0.x), height: CGFloat($0.y)) }
+                ?? sprite.texture.map { CGSize(width: CGFloat($0.size.x), height: CGFloat($0.size.y)) }
                 ?? spriteNode.texture?.size()
             if let size, old?.size != sprite.size || imageChanged {
                 let start = spriteNode.size

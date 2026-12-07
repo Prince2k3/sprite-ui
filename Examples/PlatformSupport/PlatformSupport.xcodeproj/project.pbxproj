@@ -16,11 +16,17 @@
 		2378B1A57E474EAFB83D353D /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		2868EB745CEDDEBE7CB6C8D7 /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		29303DE52DE618A13656CBAA /* GameCenterSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */; };
+		2A5998EE6BACDF47109FE73F /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
 		394B577E82C71CD94E7BB992 /* GameCenterNativeDateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E36E1454B996C2E69736F98 /* GameCenterNativeDateTests.swift */; };
+		3DE69D88A75074423D312380 /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
+		4347C8C0584BB8E3ED28CCED /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
 		528F11B902BA090B930045DC /* GameCenterServicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD686910EFA5D601F587DCB /* GameCenterServicesTests.swift */; };
+		52DC678C5B75B3637A66280A /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
 		5B7E2674F51F34C1068F5636 /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = B3E1ECF461D0900F8AF59846 /* SpriteUI */; };
 		66538B7F4879EA744B2F5168 /* RemoteFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5137F4148997A1D20B7D50 /* RemoteFocusTests.swift */; };
+		6D432D4065E579443E2C451C /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
 		7635684E4F541B9C21B66C0E /* GameCenterPartyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088E40E022B5071F734719A6 /* GameCenterPartyTests.swift */; };
+		7E06A9BE01B5D7A60A4BA641 /* SymbolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 181CE5C090A3F8A7C8548893 /* SymbolTests.swift */; };
 		8BB0A5B9D8287F4510F8B649 /* GameCenterTurnBasedRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E9924D4DD3B9E795E26D0BE /* GameCenterTurnBasedRegressionTests.swift */; };
 		8CBA60C67EABF4507719E1BA /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		93E1025F6E6895A023E41C50 /* GameCenterAuthenticationRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C09B43DEBBC6E6DFD125180 /* GameCenterAuthenticationRegressionTests.swift */; };
@@ -29,6 +35,7 @@
 		B340E143A946B9ED2BCEBF5C /* GameCenterProgressServicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78028FC4B83780D08EA5172F /* GameCenterProgressServicesTests.swift */; };
 		B5D82BC02C96C079872470BE /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = C2176B9505B6E3612CD44441 /* SpriteUI */; };
 		BB8FA4013DD78A53C0E89BDE /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
+		BBAF1340DC000A40048B87AC /* SymbolGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */; };
 		C1158FC5A118BB1FDC0A6E67 /* PlatformSupportApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492372178580881711FFC1E6 /* PlatformSupportApp.swift */; };
 		C1FA4847705E6C48EA7F78C8 /* SpriteUIGameCenter in Frameworks */ = {isa = PBXBuildFile; productRef = 040AEC99629F0CB73D4C2152 /* SpriteUIGameCenter */; };
 		C31E2CDE04F7D29EB7D1A739 /* GameCenterSocialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD4197963AA46CC0EAEB3B7 /* GameCenterSocialTests.swift */; };
@@ -38,6 +45,7 @@
 		D1BC7E678B7C89763651614B /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = 155D70E1D6D409D92ABDF120 /* SpriteUI */; };
 		E3C21E884C315DF2E6CF62F4 /* GameCenterReplicationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CE7A89833C04EDD57FFC16C /* GameCenterReplicationPolicyTests.swift */; };
 		E5CB0585A1EA162305462CD9 /* GameCenterTurnBasedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADC3D234561F764781F33693 /* GameCenterTurnBasedTests.swift */; };
+		E7DB7807A54C32657A7DC126 /* SpriteUICore in Frameworks */ = {isa = PBXBuildFile; productRef = 11F3A24B716AE189EFEDC615 /* SpriteUICore */; };
 		EE9FFD24E3D1AE2EB21BD854 /* SpriteUI in Frameworks */ = {isa = PBXBuildFile; productRef = C33B7F6A94951EF8362C5B0A /* SpriteUI */; };
 		EF74D8C4FAD82BB9FD25FB10 /* SpriteUIGameCenter in Frameworks */ = {isa = PBXBuildFile; productRef = 890AA38BCAE21CA91C2EED35 /* SpriteUIGameCenter */; };
 		F853271872206B96D9EED108 /* GameCenterDashboardStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33AD1A93059C737BC3B1C3E /* GameCenterDashboardStateTests.swift */; };
@@ -61,6 +69,7 @@
 		1036CC047046E84ABE66EB8C /* GameCenterPlatformServicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterPlatformServicesTests.swift; sourceTree = "<group>"; };
 		11BF0DDC73CF6259F6880A5B /* GameCenterSupportApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterSupportApp.swift; sourceTree = "<group>"; };
 		16E515DD3EBD5E924E4ABC4A /* GameCenterTurnBasedPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterTurnBasedPresentationTests.swift; sourceTree = "<group>"; };
+		181CE5C090A3F8A7C8548893 /* SymbolTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolTests.swift; sourceTree = "<group>"; };
 		2E36E1454B996C2E69736F98 /* GameCenterNativeDateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterNativeDateTests.swift; sourceTree = "<group>"; };
 		35EE63878A7ADEDF00A3A4E3 /* SpriteUITVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpriteUITVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3CF096B3CA6A1DB954B02279 /* GameCenterRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterRecoveryTests.swift; sourceTree = "<group>"; };
@@ -72,6 +81,7 @@
 		62DF7DEEE326ECDAFBDC286A /* swiftui-ecs */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "swiftui-ecs"; path = ../..; sourceTree = SOURCE_ROOT; };
 		6566D537B69A0976C6046A9E /* SpriteUIGameCenterSimulatorTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpriteUIGameCenterSimulatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6C09B43DEBBC6E6DFD125180 /* GameCenterAuthenticationRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterAuthenticationRegressionTests.swift; sourceTree = "<group>"; };
+		6EB344B6417C87EDB944A529 /* SpriteUIRenderingSimulatorTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpriteUIRenderingSimulatorTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		78028FC4B83780D08EA5172F /* GameCenterProgressServicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterProgressServicesTests.swift; sourceTree = "<group>"; };
 		7BD686910EFA5D601F587DCB /* GameCenterServicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterServicesTests.swift; sourceTree = "<group>"; };
 		7CE7A89833C04EDD57FFC16C /* GameCenterReplicationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterReplicationPolicyTests.swift; sourceTree = "<group>"; };
@@ -83,6 +93,7 @@
 		ADC3D234561F764781F33693 /* GameCenterTurnBasedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterTurnBasedTests.swift; sourceTree = "<group>"; };
 		B4009CA01C356AC7E32C631C /* SpriteUIMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpriteUIMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B66B3E6F993501925409E1C8 /* GameCenterDashboardWindowHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterDashboardWindowHostTests.swift; sourceTree = "<group>"; };
+		B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SymbolGallery.swift; sourceTree = "<group>"; };
 		C33AD1A93059C737BC3B1C3E /* GameCenterDashboardStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterDashboardStateTests.swift; sourceTree = "<group>"; };
 		CDAE458422F0F61C4EDE4B40 /* SpriteUITVGameCenter.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SpriteUITVGameCenter.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEABFD17380C2DD9560D7779 /* SpriteUIWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SpriteUIWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -110,6 +121,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				A2687DFB7D21724E2D81F54D /* SpriteUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B8DE238C34BBC20A17E0137 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E7DB7807A54C32657A7DC126 /* SpriteUICore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -180,12 +199,22 @@
 			path = TVTests;
 			sourceTree = "<group>";
 		};
+		44AFB8E33A0BBD7FA02DE478 /* SpriteBackendTests */ = {
+			isa = PBXGroup;
+			children = (
+				181CE5C090A3F8A7C8548893 /* SymbolTests.swift */,
+			);
+			name = SpriteBackendTests;
+			path = ../../Tests/SpriteBackendTests;
+			sourceTree = "<group>";
+		};
 		93A389C22EC4CEC648EA60C3 = {
 			isa = PBXGroup;
 			children = (
 				DE23953A686BE692AA2F05AC /* App */,
 				1CE3659A6EF73B92890183BB /* Packages */,
 				B86D559A17D44252B370D816 /* ServicesApp */,
+				44AFB8E33A0BBD7FA02DE478 /* SpriteBackendTests */,
 				BAA9C137373820E27CBF8D25 /* SpriteUIGameCenterTests */,
 				3E97CF2C503BAB05BD04657E /* TVTests */,
 				F88E8F2BCE86EA77750A3B52 /* Products */,
@@ -229,6 +258,7 @@
 			isa = PBXGroup;
 			children = (
 				492372178580881711FFC1E6 /* PlatformSupportApp.swift */,
+				B9B7FDD55E571C9585CEA49A /* SymbolGallery.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -240,6 +270,7 @@
 				B4009CA01C356AC7E32C631C /* SpriteUIMac.app */,
 				585A2F0C357766CED2330725 /* SpriteUIPad.app */,
 				8DDAE25F6054BB3CCE48100A /* SpriteUIPhone.app */,
+				6EB344B6417C87EDB944A529 /* SpriteUIRenderingSimulatorTests.xctest */,
 				93FB5630F8938E5866A31002 /* SpriteUITV.app */,
 				CDAE458422F0F61C4EDE4B40 /* SpriteUITVGameCenter.app */,
 				35EE63878A7ADEDF00A3A4E3 /* SpriteUITVUITests.xctest */,
@@ -404,6 +435,25 @@
 			productReference = 6566D537B69A0976C6046A9E /* SpriteUIGameCenterSimulatorTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B9ABB033E0F4A2C9336F335F /* SpriteUIRenderingSimulatorTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 878B3AC096AA54F9B084A259 /* Build configuration list for PBXNativeTarget "SpriteUIRenderingSimulatorTests" */;
+			buildPhases = (
+				DA7D89B5B83A1C4A8A511DC1 /* Sources */,
+				6B8DE238C34BBC20A17E0137 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpriteUIRenderingSimulatorTests;
+			packageProductDependencies = (
+				11F3A24B716AE189EFEDC615 /* SpriteUICore */,
+			);
+			productName = SpriteUIRenderingSimulatorTests;
+			productReference = 6EB344B6417C87EDB944A529 /* SpriteUIRenderingSimulatorTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		BA8177F4405E6E0B7DCB9CD6 /* SpriteUITV */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 8E239054848C3CFBCF1F60C2 /* Build configuration list for PBXNativeTarget "SpriteUITV" */;
@@ -477,6 +527,7 @@
 				62463D995B978339C28F1A29 /* SpriteUIMac */,
 				E294612219F6AF7A7F510FD8 /* SpriteUIPad */,
 				4AE2759A93C104F3E9692963 /* SpriteUIPhone */,
+				B9ABB033E0F4A2C9336F335F /* SpriteUIRenderingSimulatorTests */,
 				BA8177F4405E6E0B7DCB9CD6 /* SpriteUITV */,
 				046616B11B2E8248E10D901F /* SpriteUITVGameCenter */,
 				3FF407EE404E54831B2CC938 /* SpriteUITVUITests */,
@@ -493,6 +544,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1158FC5A118BB1FDC0A6E67 /* PlatformSupportApp.swift in Sources */,
+				BBAF1340DC000A40048B87AC /* SymbolGallery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -525,6 +577,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				08B0F0045B9A2786C2C7F2D3 /* PlatformSupportApp.swift in Sources */,
+				52DC678C5B75B3637A66280A /* SymbolGallery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -533,6 +586,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BB8FA4013DD78A53C0E89BDE /* PlatformSupportApp.swift in Sources */,
+				6D432D4065E579443E2C451C /* SymbolGallery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -549,6 +603,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2378B1A57E474EAFB83D353D /* PlatformSupportApp.swift in Sources */,
+				3DE69D88A75074423D312380 /* SymbolGallery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -557,6 +612,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8CBA60C67EABF4507719E1BA /* PlatformSupportApp.swift in Sources */,
+				4347C8C0584BB8E3ED28CCED /* SymbolGallery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -581,6 +637,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				2868EB745CEDDEBE7CB6C8D7 /* PlatformSupportApp.swift in Sources */,
+				2A5998EE6BACDF47109FE73F /* SymbolGallery.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA7D89B5B83A1C4A8A511DC1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7E06A9BE01B5D7A60A4BA641 /* SymbolTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -746,6 +811,21 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		3686F0AD99A884F64E09D38D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUIRenderingSimulatorTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
 		};
 		4358390BCBD55C93EF3C7791 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -1026,6 +1106,21 @@
 			};
 			name = Debug;
 		};
+		F3DE50222F0250CA94E7C7E7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.spriteui.platform.SpriteUIRenderingSimulatorTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1052,6 +1147,15 @@
 			buildConfigurations = (
 				C1DBA60C0206C1B8150849D3 /* Debug */,
 				58B7F8CA4F6065D04BBA4FD6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		878B3AC096AA54F9B084A259 /* Build configuration list for PBXNativeTarget "SpriteUIRenderingSimulatorTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3686F0AD99A884F64E09D38D /* Debug */,
+				F3DE50222F0250CA94E7C7E7 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -1141,6 +1245,10 @@
 		040AEC99629F0CB73D4C2152 /* SpriteUIGameCenter */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SpriteUIGameCenter;
+		};
+		11F3A24B716AE189EFEDC615 /* SpriteUICore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpriteUICore;
 		};
 		155D70E1D6D409D92ABDF120 /* SpriteUI */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -7,7 +7,10 @@ import SwiftUI
 @MainActor
 struct PlatformSupportApp: App {
     var body: some Scene {
-        WindowGroup { PlatformSceneView() }
+        WindowGroup {
+            if ProcessInfo.processInfo.arguments.contains("--symbols") { SymbolGallery() }
+            else { PlatformSceneView() }
+        }
     }
 }
 

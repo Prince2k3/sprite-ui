@@ -3,9 +3,9 @@ name: Apple platforms
 on:
   push:
     branches: [main]
-    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Tests/SpriteBackendTests/SymbolTests.swift', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
   pull_request:
-    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
+    paths: ['Sources/**', 'Tests/SpriteUIGameCenterTests/**', 'Tests/SpriteBackendTests/SymbolTests.swift', 'Package.swift', 'Examples/PlatformSupport/**', 'Tools/check-platform-support.py', 'Tools/tests/test_platform_support.py', '.github/workflows/platforms.yml']
   workflow_dispatch:
 
 permissions:
@@ -49,7 +49,7 @@ jobs:
             -derivedDataPath '.build/platform-validation/${{ matrix.platform }}/DerivedData' \
             -jobs 2 CODE_SIGNING_ALLOWED=NO build \
             > '.build/platform-validation/${{ matrix.platform }}/services-build.log' 2>&1
-      - name: Test Game Center Simulator routing and services
+      - name: Test Simulator symbols and Game Center services
         if: matrix.platform == 'ios'
         shell: bash
         run: |
@@ -63,6 +63,11 @@ jobs:
             -derivedDataPath .build/platform-validation/ios/DerivedData \
             -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test \
             2>&1 | tee .build/platform-validation/ios/game-center-tests.log
+          xcodebuild -project Examples/PlatformSupport/PlatformSupport.xcodeproj \
+            -scheme SpriteUIRenderingSimulatorTests -destination "platform=iOS Simulator,id=$game_center_simulator" \
+            -derivedDataPath .build/platform-validation/ios/DerivedData \
+            -jobs 2 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test \
+            2>&1 | tee .build/platform-validation/ios/rendering-tests.log
       - name: Test native remote focus
         if: matrix.platform == 'tvos'
         shell: bash
@@ -88,5 +93,6 @@ jobs:
             .build/platform-validation/${{ matrix.platform }}/services-build.log
             .build/platform-validation/${{ matrix.platform }}/remote-focus-tests.log
             .build/platform-validation/${{ matrix.platform }}/game-center-tests.log
+            .build/platform-validation/${{ matrix.platform }}/rendering-tests.log
             .build/platform-validation/${{ matrix.platform }}/DerivedData/Logs/Test/*.xcresult
           if-no-files-found: ignore

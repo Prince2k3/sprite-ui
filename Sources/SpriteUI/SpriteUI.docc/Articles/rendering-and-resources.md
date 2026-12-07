@@ -35,6 +35,70 @@ Retain a library for a level or use `shared` as above. Textures share immutable 
 
 For generated artwork, ``SpriteUI/SpriteImage`` can use RGBA bytes or a ``SpriteUI/NoiseMap``. Use `smoothsScaling: false` when scaled pixel art should keep hard edges.
 
+## Use an SF Symbol as artwork
+
+A pickup or a control can use an SF Symbol without an image asset. Create a sprite
+with `systemName`, then add it to the world like any other entity:
+
+```swift
+import SpriteUI
+import SwiftUI
+
+@MainActor
+func makeHeartPickup() throws -> Entity {
+    let sprite = try SpriteComponent(
+        systemName: "heart.fill",
+        configuration: SymbolConfiguration(pointSize: 32, weight: .semibold, colors: [.red])
+    )
+    return Entity(name: "Extra life", components: sprite)
+}
+```
+
+``SpriteUI/SymbolConfiguration`` supports `monochrome`, `hierarchical`, `palette`,
+and `multicolor` rendering. Palette colors map to the symbol's layers; multicolor
+uses the system's colors where the symbol supplies them. Symbols keep their natural
+aspect ratio. `pointSize` selects the symbol's font size, rather than forcing it
+into a square.
+
+For repeated artwork, load a shared texture once:
+
+```swift
+import SpriteUI
+import SwiftUI
+
+@MainActor
+func loadWeatherIcon(in library: ResourceLibrary) async throws -> TextureResource {
+    try await library.texture(
+        systemName: "cloud.sun.fill",
+        configuration: .init(pointSize: 48, renderingMode: .palette,
+                             colors: [.cyan, .yellow], displayScale: 3)
+    )
+}
+```
+
+Pass the result to `SpriteComponent(texture:)`. The library shares requests with
+the same name and configuration. Increasing `displayScale` gives the texture more
+pixels without increasing its size in scene points. An explicit sprite `size`
+still overrides the natural size. Existing pixel resources keep their original
+one-pixel-per-point behavior.
+
+Symbol rendering works on iPhone, iPad, Mac Catalyst, Mac, Apple TV, Vision Pro,
+and Apple Watch. Available names and layer artwork depend on the OS. An unknown
+name throws `ResourceLoadingError.notFound`; catch loading failures in setup and
+show an alert or choose replacement artwork. Configurations accept point sizes
+up to 1024 and display scales from 1 through 4; invalid configurations and bitmaps larger
+than 4096 pixels on either axis throw rather than allocating an unbounded image.
+
+These are static textures. SwiftUI symbol effects do not run inside the scene;
+use SpriteUI's entity animation for movement, scale, rotation, or opacity.
+Colors are resolved in a light appearance and baked into the texture. Supply
+explicit colors when the game needs consistent artwork across appearances.
+Palette and multicolor textures keep their colors with the default
+`tintAmount: 0`; use `tintAmount: 1` to recolor the whole symbol with a sprite's
+material. Snapshots save the pixels and point size, so restoring does not need
+to find or rerender the original symbol. Set an entity accessibility label when
+the symbol conveys meaning; its SF Symbol name is only an artwork source.
+
 ## Start and control a runner's animation
 
 An ``SpriteUI/AnimationResource`` describes the clip. Calling `playAnimation` starts one playback instance on an entity and returns a controller for it.

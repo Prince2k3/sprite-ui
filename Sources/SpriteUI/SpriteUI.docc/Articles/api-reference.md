@@ -370,6 +370,7 @@ Native hinge readings and actions require a device with a physical hinge and an 
 - ``SpriteUI/ShapeComponent``
 - ``SpriteUI/ResourceLibrary``
 - ``SpriteUI/TextureResource``
+- ``SpriteUI/SymbolConfiguration``
 - ``SpriteUI/AnimationResource``
 - ``SpriteUI/AudioResource``
 - ``SpriteUI/PlaybackController``

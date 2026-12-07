@@ -9,6 +9,15 @@ type: permanent
 
 # Changelog
 
+## Unreleased
+
+- Render SF Symbols through `SpriteComponent(systemName:)`, `TextureResource`,
+  and cached `ResourceLibrary.texture(systemName:)` requests. Configure weight,
+  foreground colors, and monochrome, hierarchical, palette, or multicolor modes.
+- Keep texture resolution separate from scene size, with backward-compatible
+  snapshots for existing textures. Add a cross-platform symbol gallery and
+  Simulator rendering regressions.
+
 ## 0.6.1 — 2026-12-05
 
 - Separate native turn-based selections from ordinary updates and match endings.

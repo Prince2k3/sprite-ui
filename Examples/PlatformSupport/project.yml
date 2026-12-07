@@ -95,7 +95,21 @@ targets:
       - package: SpriteUI
         product: SpriteUIGameCenter
 
+  SpriteUIRenderingSimulatorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [../../Tests/SpriteBackendTests/SymbolTests.swift]
+    dependencies:
+      - package: SpriteUI
+        product: SpriteUICore
+
 schemes:
+  SpriteUIRenderingSimulatorTests:
+    build:
+      targets:
+        SpriteUIRenderingSimulatorTests: [test]
+    test:
+      targets: [SpriteUIRenderingSimulatorTests]
   SpriteUITV:
     build:
       targets:

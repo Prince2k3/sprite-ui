@@ -2,7 +2,7 @@
 title: Apple Platform Smoke App
 tags: [spriteui, platforms, verification]
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-12-06
 status: active
 type: permanent
 ---
@@ -39,6 +39,14 @@ another platform name) for a single destination. Reports and build logs go into
 metadata; `runtime_tested` deliberately remains false.
 
 ## Run
+
+Add `--symbols` to a scheme's launch arguments to open the SF Symbols gallery
+on any platform. Four sprite entities show monochrome, hierarchical, palette,
+and multicolor rendering. Change the weight to reload their shared textures.
+The default smoke scene remains available without that argument. See
+[[Sources/SpriteUI/SpriteUI.docc/Articles/rendering-and-resources]] for the API.
+The `SpriteUIRenderingSimulatorTests` scheme checks symbol rendering, caching,
+natural point sizes, and snapshot compatibility on an iOS simulator.
 
 On tvOS, SpriteUI 0.5.2 shows a two-row, three-column grid.
 Use Siri Remote directions to focus a tile: it turns yellow. Select increments
